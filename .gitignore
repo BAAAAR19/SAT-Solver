@@ -1,0 +1,62 @@
+# ---------------------------------------------------------------------------
+# Build output
+# ---------------------------------------------------------------------------
+product/bin/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+
+# ---------------------------------------------------------------------------
+# Node / frontend
+# ---------------------------------------------------------------------------
+node_modules/
+product/frontend/dist/
+*.tsbuildinfo
+
+# Vite resolves vite.config.js ahead of vite.config.ts, so a compiled copy
+# beside the source silently overrides every edit to the real config.
+product/frontend/vite.config.js
+product/frontend/vite.config.d.ts
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ---------------------------------------------------------------------------
+# LaTeX build artifacts. The sources, generated tables and figures are
+# tracked; the typeset output and auxiliary files are not.
+# ---------------------------------------------------------------------------
+documents/paper/*.aux
+documents/paper/*.log
+documents/paper/*.xdv
+documents/paper/*.toc
+documents/paper/*.synctex.gz
+documents/paper/tables/_stubs.tex
+
+# ---------------------------------------------------------------------------
+# Benchmarks fetched rather than committed. The generated families under
+# crafted/ ARE tracked; everything fetch_benchmarks.sh downloads is not,
+# beyond the representative sample already here.
+# ---------------------------------------------------------------------------
+product/results/.matplotlib/
+
+# ---------------------------------------------------------------------------
+# Editors and operating systems
+# ---------------------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.vscode/
+.idea/
+*~
+*.swp
+.playwright-mcp/
