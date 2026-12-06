@@ -41,10 +41,14 @@ CHECKED = ["decisions", "propagations", "conflicts"]
 
 
 def rerun(solver: str, instance: str, timeout: float) -> dict[str, str] | None:
+    # Instance paths in the CSV are relative to the repository root, so the
+    # solver is run from there. Absolute paths recorded by older sweeps still
+    # work unchanged.
     result = subprocess.run(
         [str(SOLVER), f"--{solver.lower()}", "--quiet", "--no-model",
          "--timeout", str(timeout), instance],
         capture_output=True, text=True, timeout=timeout + 120,
+        cwd=REPO,
     )
     for line in result.stdout.splitlines():
         if line.startswith("status="):

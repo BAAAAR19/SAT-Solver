@@ -27,6 +27,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PRODUCT_ROOT = SCRIPT_DIR.parent
+REPO_ROOT = PRODUCT_ROOT.parent
 SOLVER = PRODUCT_ROOT / "bin" / "sat_solver"
 BENCH = PRODUCT_ROOT / "benchmarks"
 
@@ -34,6 +35,14 @@ BENCH = PRODUCT_ROOT / "benchmarks"
 # budget has accrued, so cheap instances yield a median over several runs while
 # expensive ones are measured exactly once. That keeps a sweep containing
 # timeouts affordable.
+
+
+def relative_instance(instance: Path) -> str:
+    """The instance path as recorded in the CSV: relative to the repo root."""
+    try:
+        return str(instance.resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        return str(instance)
 
 
 def sorted_cnf(directory: Path) -> list[Path]:
@@ -102,7 +111,13 @@ def families(sw_limit: int, flat_limit: int, uf_limit: int, beijing_limit: int):
 
 def run_once(solver: str, instance: Path, timeout: float,
              csv_path: Path | None) -> dict[str, str]:
-    """Invoke the solver on one instance and return its key=value summary."""
+    """Invoke the solver on one instance and return its key=value summary.
+
+    The instance is passed as a path relative to the repository root, and the
+    solver is run from there. The solver records whatever path it was given,
+    so this keeps absolute paths -- which name somebody's home directory and
+    differ on every machine -- out of the published measurement CSV.
+    """
     cmd = [
         str(SOLVER),
         f"--{solver}",
@@ -114,13 +129,14 @@ def run_once(solver: str, instance: Path, timeout: float,
     ]
     if csv_path is not None:
         cmd += ["--csv", str(csv_path)]
-    cmd.append(str(instance))
+    cmd.append(relative_instance(instance))
 
     # A generous subprocess guard: the solver enforces its own timeout, so this
     # only fires if the process itself wedges.
     completed = subprocess.run(
         cmd, capture_output=True, text=True,
         timeout=timeout * 6 + 120,
+        cwd=REPO_ROOT,
     )
     if completed.returncode not in (0,):
         sys.stderr.write(
@@ -183,7 +199,7 @@ def main() -> int:
         for instance in instances:
             # The resume key must be the identical string the solver writes to
             # the CSV, which is the path passed on its command line.
-            key = str(instance)
+            key = relative_instance(instance)
             for solver in args.solvers:
                 if (solver, key) in done:
                     continue
