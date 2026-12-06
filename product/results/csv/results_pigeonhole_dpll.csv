@@ -1,0 +1,6 @@
+solver,instance,numVars,numClauses,result,time_ms,decisions,unit_props,propagations,conflicts,learned_clauses
+DPLL,"product/benchmarks/dimacs/pigeon-hole/hole6.cnf",42,133,UNSAT,3,1438,5503,0,0,0
+DPLL,"product/benchmarks/dimacs/pigeon-hole/hole7.cnf",56,204,UNSAT,28,10078,38571,0,0,0
+DPLL,"product/benchmarks/dimacs/pigeon-hole/hole8.cnf",72,297,UNSAT,285,80638,308633,0,0,0
+DPLL,"product/benchmarks/dimacs/pigeon-hole/hole9.cnf",90,415,UNSAT,3393,725758,2777779,0,0,0
+DPLL,"product/benchmarks/dimacs/pigeon-hole/hole10.cnf",110,561,UNSAT,43729,7257598,27777891,0,0,0
