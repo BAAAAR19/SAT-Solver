@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Pigeonhole family $\PHP{n}$. Both proof systems are exponentially hard
+here~\cite{haken1985}, so neither solver can avoid exponential scaling. The
+right-hand column is the \CDCL/\DPLL\ runtime ratio: \CDCL\ is slower
+throughout, and increasingly so. \textsc{to} marks a run that exhausted the
+300\,s budget.}
+\label{tab:pigeonhole}
+\begin{tabular}{@{}rrr rrr rrr r@{}}
+\toprule
+& & & \multicolumn{3}{c}{\DPLL} & \multicolumn{3}{c}{\CDCL} & \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-9}
+$n$ & vars & clauses & ms & nodes & props & ms & conflicts & props
+& $\frac{\text{\CDCL}}{\text{\DPLL}}$ \\
+\midrule
+6 & 42 & 133 & 2.6 & 1\,439 & 5\,503 & 2.7 & 741 & 9\,955 & 1.0 \\
+7 & 56 & 204 & 21.2 & 10\,079 & 38\,571 & 27.4 & 3\,478 & 48\,130 & 1.3 \\
+8 & 72 & 297 & 233.8 & 80\,639 & 308\,633 & 668.8 & 25\,509 & 378\,531 & 2.9 \\
+9 & 90 & 415 & 2\,857 & 725\,759 & 2\,777\,779 & 20\,043 & 147\,069 & 2\,337\,196 & 7.0 \\
+10 & 110 & 561 & 34\,703 & 7\,257\,599 & 27\,777\,891 & \textsc{to} & 500\,003 & 8\,901\,293 & $>$8.6 \\
+\bottomrule
+\end{tabular}
+\end{table}

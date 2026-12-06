@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\small
+\caption{SAT Competition Beijing sample: the largest and least structured instances in the study.}
+\label{tab:beijing}
+\begin{tabular}{@{}l rr l rr rrrr@{}}
+\toprule
+& & & & \multicolumn{2}{c}{\DPLL} & \multicolumn{4}{c}{\CDCL} \\
+\cmidrule(lr){5-6}\cmidrule(lr){7-10}
+instance & vars & clauses & result & ms & props & ms & conflicts & learned & props \\
+\midrule
+\texttt{2bitadd-10} & 590 & 1422 & UNSAT & \textsc{to} & 122\,033\,345 & 3\,747 & 101\,047 & 101\,046 & 5\,276\,795 \\
+\texttt{2bitadd-11} & 649 & 1562 & SAT & \textsc{to} & 98\,437\,967 & 0.816 & 93 & 93 & 4\,295 \\
+\texttt{2bitadd-12} & 708 & 1702 & SAT & \textsc{to} & 92\,398\,205 & 0.688 & 50 & 50 & 2\,981 \\
+\texttt{2bitcomp-5} & 125 & 310 & SAT & 0.225 & 118 & 0.052 & 8 & 8 & 251 \\
+\texttt{2bitmax-6} & 252 & 766 & SAT & 1\,443 & 1\,050\,363 & 0.148 & 23 & 23 & 1\,017 \\
+\texttt{3bitadd-31} & 8432 & 31310 & SAT & \textsc{to} & 5\,876\,361 & 1\,033 & 18\,069 & 18\,069 & 4\,075\,365 \\
+\texttt{3blocks} & 283 & 9690 & SAT & 3\,051 & 383\,905 & 2.4 & 282 & 282 & 12\,317 \\
+\texttt{e0ddr2-10-by-5-1} & 19500 & 103887 & SAT & \textsc{to} & 4\,690\,890 & 88.1 & 404 & 404 & 372\,550 \\
+\texttt{enddr2-10-by-5-8} & 21000 & 113729 & SAT & \textsc{to} & 3\,518\,548 & 64.9 & 38 & 38 & 41\,342 \\
+\texttt{ewddr2-10-by-5-8} & 22500 & 123329 & SAT & \textsc{to} & 3\,527\,595 & 70.4 & 15 & 15 & 28\,045 \\
+\bottomrule
+\end{tabular}
+\end{table}

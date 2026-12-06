@@ -1,0 +1,32 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Linear ordering principle $\mathrm{LOP}_n$. General resolution refutes
+this family in size $O(n^3)$~\cite{stalmarck1996}; tree-like resolution requires
+$2^{\Omega(n)}$~\cite{bonet2001}. The right-hand column is the
+\DPLL/\CDCL\ runtime ratio --- the opposite orientation to
+Table~\ref{tab:pigeonhole}, because here \DPLL\ is the slower solver.
+\textsc{to} marks a run that exhausted the 300\,s
+budget.}
+\label{tab:ordering}
+\begin{tabular}{@{}rrr rr rrr r@{}}
+\toprule
+& & & \multicolumn{2}{c}{\DPLL} & \multicolumn{3}{c}{\CDCL} & \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-8}
+$n$ & vars & clauses & ms & nodes & ms & conflicts & learned
+& $\frac{\text{\DPLL}}{\text{\CDCL}}$ \\
+\midrule
+6 & 30 & 156 & 0.667 & 191 & 0.081 & 45 & 44 & 8.2 \\
+7 & 42 & 259 & 6.0 & 1\,231 & 0.325 & 137 & 136 & 18.3 \\
+8 & 56 & 400 & 37.6 & 6\,015 & 0.978 & 329 & 328 & 38.4 \\
+9 & 72 & 585 & 373.1 & 48\,527 & 1.6 & 467 & 466 & 236.3 \\
+10 & 90 & 820 & 3\,014 & 330\,783 & 2.6 & 734 & 733 & 1156.5 \\
+11 & 110 & 1111 & 31\,801 & 2\,874\,295 & 7.2 & 1\,556 & 1\,555 & 4417.5 \\
+12 & 132 & 1464 & \textsc{to} & 21\,235\,712 & 17.7 & 3\,269 & 3\,268 & $>$16951.1 \\
+13 & 156 & 1885 & \textsc{to} & 17\,733\,632 & 48.7 & 6\,446 & 6\,445 & $>$6158.5 \\
+14 & 182 & 2380 & \textsc{to} & 14\,233\,600 & 70.7 & 9\,163 & 9\,162 & $>$4244.3 \\
+15 & 210 & 2955 & \textsc{to} & 11\,802\,624 & 107.8 & 13\,139 & 13\,138 & $>$2783.9 \\
+16 & 240 & 3616 & \textsc{to} & 10\,142\,720 & 154.4 & 17\,820 & 17\,819 & $>$1943.3 \\
+\bottomrule
+\end{tabular}
+\end{table}

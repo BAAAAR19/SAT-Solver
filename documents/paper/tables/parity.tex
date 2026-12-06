@@ -1,0 +1,30 @@
+\begin{table}[t]
+\centering
+\small
+\caption{SATLIB \texttt{par*} instances, plain and pre-simplified (\texttt{-c}) encodings. These are Crawford's parity-\emph{learning} problems and are satisfiable, not Tseitin expander formulas (Section~\ref{sec:misidentification}); no refutation is constructed, so the gap here measures search guidance rather than proof-system power. Note that simplification moves the two solvers in opposite directions on every matched pair; see Section~\ref{sec:parity}.}
+\label{tab:parity}
+\begin{tabular}{@{}l rr l rr rrrr@{}}
+\toprule
+& & & & \multicolumn{2}{c}{\DPLL} & \multicolumn{4}{c}{\CDCL} \\
+\cmidrule(lr){5-6}\cmidrule(lr){7-10}
+instance & vars & clauses & result & ms & props & ms & conflicts & learned & props \\
+\midrule
+\texttt{par8-1} & 350 & 1149 & SAT & 1.8 & 1\,557 & 0.131 & 7 & 7 & 584 \\
+\texttt{par8-2} & 350 & 1157 & SAT & 1.7 & 1\,573 & 0.154 & 9 & 9 & 1\,122 \\
+\texttt{par8-3} & 350 & 1171 & SAT & 1.2 & 948 & 0.128 & 3 & 3 & 509 \\
+\texttt{par8-4} & 350 & 1155 & SAT & 2.6 & 2\,830 & 0.130 & 6 & 6 & 694 \\
+\texttt{par8-5} & 350 & 1171 & SAT & 1.1 & 758 & 0.154 & 10 & 10 & 1\,044 \\
+\texttt{par8-1-c} & 64 & 254 & SAT & 0.151 & 379 & 0.046 & 9 & 9 & 280 \\
+\texttt{par8-2-c} & 68 & 270 & SAT & 0.413 & 1\,057 & 0.056 & 9 & 9 & 463 \\
+\texttt{par8-3-c} & 75 & 298 & SAT & 0.198 & 342 & 0.048 & 5 & 5 & 316 \\
+\texttt{par8-4-c} & 67 & 266 & SAT & 0.307 & 903 & 0.041 & 6 & 6 & 289 \\
+\texttt{par8-5-c} & 75 & 298 & SAT & 0.148 & 306 & 0.049 & 7 & 7 & 319 \\
+\texttt{par16-1} & 1015 & 3310 & SAT & 28\,024 & 12\,652\,323 & 23.6 & 1\,593 & 1\,593 & 360\,603 \\
+\texttt{par16-2} & 1015 & 3374 & SAT & 6\,150 & 2\,637\,386 & 160.5 & 8\,568 & 8\,568 & 2\,039\,226 \\
+\texttt{par16-3} & 1015 & 3344 & SAT & 1\,959 & 850\,899 & 9.8 & 696 & 696 & 150\,403 \\
+\texttt{par16-1-c} & 317 & 1264 & SAT & 13\,714 & 6\,254\,929 & 48.7 & 4\,460 & 4\,460 & 533\,672 \\
+\texttt{par16-2-c} & 349 & 1392 & SAT & 16\,882 & 7\,213\,593 & 46.5 & 4\,299 & 4\,299 & 532\,304 \\
+\texttt{par16-3-c} & 334 & 1332 & SAT & 506.1 & 228\,615 & 53.0 & 3\,855 & 3\,855 & 441\,240 \\
+\bottomrule
+\end{tabular}
+\end{table}

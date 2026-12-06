@@ -1,0 +1,33 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Per-family summary. ``Solved'' counts instances decided within the
+300\,s budget. The medians are taken over the
+``both'' column --- the instances \emph{both} solvers decided --- so that the
+two are compared on the same instances; a per-solver median over its own solved
+set would flatter whichever solver timed out more, by removing the hard
+instances from its average. Where ``both'' is small or zero the solved counts,
+not the medians, carry the result. The regime column states which part of the
+proof-complexity landscape each family is chosen to probe.}
+\label{tab:summary}
+\begin{tabular}{@{}l r l rr r rr@{}}
+\toprule
+& & & \multicolumn{2}{c}{solved} & &
+\multicolumn{2}{c}{median ms (both solved)} \\
+\cmidrule(lr){4-5}\cmidrule(lr){7-8}
+family & $|{\cdot}|$ & regime & \DPLL & \CDCL & both & \DPLL & \CDCL \\
+\midrule
+pigeonhole & 5 & both systems hard & 5/5 & 4/5 & 4 & 127.49 & 348.10 \\
+tseitin & 7 & both systems hard & 3/7 & 6/7 & 3 & 419.47 & 0.77 \\
+chessboard & 6 & both systems hard & 3/6 & 6/6 & 3 & 2.69 & 0.09 \\
+ordering & 11 & tree-like $\gg$ general & 6/11 & 11/11 & 6 & 205.36 & 1.28 \\
+dubois & 5 & crafted \textsc{unsat} & 2/5 & 5/5 & 2 & 134462.67 & 0.15 \\
+parity & 16 & satisfiable & 16/16 & 16/16 & 16 & 1.76 & 0.14 \\
+random3sat & 24 & threshold sweep & 24/24 & 24/24 & 24 & 270.39 & 2.76 \\
+flat50-115 & 100 & satisfiable & 100/100 & 100/100 & 100 & 0.52 & 0.05 \\
+uf20-91 & 100 & satisfiable & 100/100 & 100/100 & 100 & 0.03 & 0.01 \\
+sw100-8-7 & 6 & satisfiable & 0/6 & 6/6 & 0 & --- & --- \\
+beijing & 10 & mixed & 3/10 & 10/10 & 3 & 1443.41 & 0.15 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Dubois chain formulas. \CDCL\ decides the whole family in milliseconds; \DPLL\ needs tens of seconds on the smallest member and exceeds the budget on the rest.}
+\label{tab:dubois}
+\begin{tabular}{@{}l rr l rr rrrr@{}}
+\toprule
+& & & & \multicolumn{2}{c}{\DPLL} & \multicolumn{4}{c}{\CDCL} \\
+\cmidrule(lr){5-6}\cmidrule(lr){7-10}
+instance & vars & clauses & result & ms & props & ms & conflicts & learned & props \\
+\midrule
+\texttt{dubois20} & 60 & 160 & UNSAT & 46\,533 & 60\,817\,408 & 0.132 & 129 & 128 & 911 \\
+\texttt{dubois22} & 66 & 176 & UNSAT & 222\,392 & 268\,435\,456 & 0.178 & 160 & 159 & 1\,066 \\
+\texttt{dubois25} & 75 & 200 & UNSAT & \textsc{to} & 604\,509\,752 & 0.236 & 200 & 199 & 1\,358 \\
+\texttt{dubois30} & 90 & 240 & UNSAT & \textsc{to} & 282\,145\,450 & 0.334 & 272 & 271 & 1\,921 \\
+\texttt{dubois50} & 150 & 400 & UNSAT & \textsc{to} & 190\,680\,995 & 0.792 & 548 & 547 & 4\,194 \\
+\bottomrule
+\end{tabular}
+\end{table}

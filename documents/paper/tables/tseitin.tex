@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Tseitin parity formulas over random 3-regular graphs on $n$ vertices, odd total charge. Urquhart~\cite{urquhart1987} shows these require $2^{\Omega(n)}$ \emph{general} resolution on expanders, so neither solver can avoid exponential scaling --- the same regime as pigeonhole, and the opposite outcome. \textsc{to} marks a run that exhausted the 300\,s budget.}
+\label{tab:tseitin}
+\begin{tabular}{@{}rrr rr rr r@{}}
+\toprule
+& & & \multicolumn{2}{c}{\DPLL} & \multicolumn{2}{c}{\CDCL} & \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+$n$ & vars & clauses & ms & nodes & ms & conflicts
+& $\frac{\text{\DPLL}}{\text{\CDCL}}$ \\
+\midrule
+20 & 30 & 80 & 12.7 & 10\,239 & 0.516 & 540 & 24.7 \\
+30 & 45 & 120 & 419.5 & 196\,607 & 0.765 & 470 & 548.3 \\
+40 & 60 & 160 & 24\,989 & 6\,291\,455 & 10.8 & 4\,476 & 2313.3 \\
+50 & 75 & 200 & \textsc{to} & 54\,373\,376 & 41.3 & 12\,904 & $>$7258.9 \\
+60 & 90 & 240 & \textsc{to} & 46\,470\,144 & 808.6 & 74\,535 & $>$371.0 \\
+70 & 105 & 280 & \textsc{to} & 28\,700\,672 & 4\,140 & 177\,027 & $>$72.5 \\
+80 & 120 & 320 & \textsc{to} & 38\,177\,792 & \textsc{to} & 1\,052\,775 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}

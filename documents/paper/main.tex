@@ -1,0 +1,1600 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+% DOIs routinely contain underscores, which are subscript characters in text
+% mode. \nolinkurl typesets the argument verbatim, and wrapping it in \href
+% keeps the link while letting the displayed text stay the bare DOI.
+\newcommand{\doi}[1]{\textsc{doi}:~\href{https://doi.org/#1}{\nolinkurl{#1}}}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+
+\newcommand{\PHP}[1]{\mathrm{PHP}^{#1+1}_{#1}}
+\newcommand{\DPLL}{\textsc{dpll}}
+\newcommand{\CDCL}{\textsc{cdcl}}
+
+% Every quantitative claim in this paper is generated from the measurement CSV
+% by scripts/make_paper_tables.py, so no figure is transcribed by hand.
+\input{tables/numbers}
+
+\newcommand{\ARTIFACTURL}{\url{https://github.com/BAAAAR19/SAT-Solver}}
+
+\title{When Clause Learning Pays and When It Does Not:\\
+A Controlled Comparison of DPLL and CDCL\\
+on Proof-Complexity Benchmarks}
+
+\author{Aymen Abderrahim Benamour\\
+\small Department of Computer Science, Royal Holloway, University of London\\
+\small \url{https://github.com/BAAAAR19}}
+
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Propositional proof complexity predicts that conflict-driven clause learning
+(\CDCL) should be exponentially more powerful than classical \DPLL\ on
+unsatisfiable formulas whose general-resolution refutations are much shorter
+than their tree-like ones, and no more powerful where both proof systems are
+exponentially hard. Testing that prediction against real solvers is awkward,
+because published \DPLL\ and \CDCL\ implementations differ in parser, data
+structures and engineering effort as much as in algorithm. We report an
+experimental study that narrows this confound by comparing two solvers built on
+a shared code base: the same parser, clause representation, instrumentation,
+compiler flags and enforced timeout. What differs is the inference mechanism
+and the data structures and heuristics it brings with it --- still three
+differences rather than one, but a far smaller gap than between two independent
+solvers, and we report search-step counts alongside every runtime so that
+readers can see which of the three a given result rests on.
+
+On \numInstances\ instances from eleven benchmark families we find a three-way
+picture. On linear ordering principle formulas $\mathrm{LOP}_n$ --- the
+canonical family for which general resolution is provably exponentially
+shorter than tree-like resolution --- \DPLL's runtime grows exponentially and
+exceeds the budget at $n = \orderingDpllFirstTimeout$, while \CDCL\ decides
+every instance up to $n = \orderingCdclMaxN$; crafted Dubois formulas show the same
+pattern more extremely. On satisfiable instances the advantage collapses to a
+small constant factor attributable to propagation engineering rather than
+proof-system strength. The informative case is the pigeonhole family, where
+both proof systems are exponentially hard: there \CDCL\ is \emph{slower} than
+\DPLL\ by a factor that grows monotonically with instance size, from
+\holeEightRatio$\times$ at $n=8$ to \holeNineRatio$\times$ at $n=9$, and beyond
+the timeout at $n=10$, where \DPLL\ still finishes in
+\holeTenDpllMs\,ms. \CDCL\ loses despite closing the search in far fewer steps:
+at $n=9$ it needs \holeNineStepRatio$\times$ fewer conflicts than \DPLL\ needs
+search nodes.
+
+That result does not generalise to the regime, and we show why. On Tseitin
+formulas over expanders, also exponentially hard for general resolution, both
+solvers fit exponentials --- but with bases \tseitinDpllExpBase\ and
+\tseitinCdclExpBase\ --- and \CDCL\ wins comfortably. A hardness theorem
+covering both proof systems rules out a separation; it does not say which
+solver is faster, and within that regime we observe both outcomes.
+
+We also measure what the comparison rests on. \DPLL's search tree on pigeonhole
+grows by a factor of exactly $n$ per increment of $n$, which separates per-node
+cost from tree size; every satisfying assignment the solvers report is
+machine-verified against the formula; and a set of optimisations applied to both
+solvers is shown to leave decision and propagation counts bit-identical on a
+\equivCases-case battery, so reported speedups are attributable to constant
+factors rather than to a changed search. Along the way we document a benchmark
+identification error worth flagging, since it is not self-correcting: SATLIB's
+\texttt{par*} family, sometimes taken for Tseitin parity formulas and used as
+the tree-like/general separator, consists of Crawford's \emph{satisfiable}
+parity-learning instances, on which no such separation can be observed.
+
+This is an experimental and educational study: it contributes no new algorithm
+and no new theorem, but it supplies a controlled, reproducible measurement of
+where the textbook proof-complexity account of \DPLL\ and \CDCL\ does and does
+not predict observed behaviour, and an artifact intended for teaching that
+account.
+\end{abstract}
+
+\section{Introduction}
+
+The Boolean satisfiability problem was the first problem shown
+NP-complete~\cite{cook1971}, and it is also among the most successfully attacked
+in practice. Modern solvers decide industrial instances with millions of
+variables, and the gap between the worst-case intractability of SAT and the
+routine success of SAT solvers is one of the more striking discrepancies in
+computer science.
+
+Propositional proof complexity gives a partial account of that discrepancy. A
+run of a complete SAT solver on an unsatisfiable formula is, implicitly, a
+refutation; the solver cannot terminate faster than the shortest refutation its
+inference rules can express. Two correspondences make this precise. Classical
+\DPLL~\cite{davis1960,davis1962}, which branches and backtracks
+chronologically, corresponds to \emph{tree-like} resolution: its search tree is
+a tree-like refutation and conversely. \CDCL~\cite{marques1999,moskewicz2001},
+which analyses each conflict and retains the derived clause, corresponds to
+\emph{general}, DAG-like resolution; Pipatsrisawat and
+Darwiche~\cite{pipatsrisawat2011} showed that \CDCL\ with a suitable
+non-deterministic branching rule polynomially simulates general resolution.
+Because general resolution is exponentially stronger than tree-like
+resolution on some families, \CDCL\ should be exponentially faster than \DPLL\
+on exactly those families, and no faster where both systems are already
+exponentially hard.
+
+That is a prediction about proof systems. Turning it into a prediction about
+programs requires care, because a published \CDCL\ solver differs from a
+published \DPLL\ solver in far more than its inference rule. It is likely to
+have a different parser, different clause data structures, watched literals
+instead of clause rescanning, a tuned branching heuristic, and years more
+engineering attention. A measured speedup therefore confounds the proof-system
+question with an engineering-effort question, and the confound runs in the
+direction that flatters the theory.
+
+\paragraph{This paper.} We report a controlled experimental comparison designed
+to narrow that confound as far as the algorithms allow. Two solvers, one
+\DPLL\ and one \CDCL, are built from a shared code base: the same DIMACS
+parser, the same clause and assignment representation, the same statistics
+instrumentation, the same compiler flags, the same enforced wall-clock budget,
+and the same output verification.
+
+Three differences remain, and they cannot be removed without changing what is
+being compared: the inference rule, the propagation data structure that rule
+requires, and the branching and restart policy that accompanies it. A
+``\DPLL'' given watched literals, VSIDS and restarts would no longer be the
+object the tree-like resolution correspondence is about. We therefore report
+search-step counts --- nodes, decisions, propagations, conflicts --- alongside
+every runtime, because those are independent of the propagation data
+structure, and we say in each case which of the three differences a result
+rests on. Neither solver is competitive with a modern one, deliberately: both
+omit preprocessing, inprocessing and parallelism. The point is not to be fast
+but to make the comparison interpretable.
+
+\paragraph{Contributions.} We make no algorithmic or theoretical contribution.
+Our contributions are empirical and methodological.
+
+\begin{enumerate}
+\item A three-way empirical classification of the \DPLL--\CDCL\ gap across
+eleven families (Section~\ref{sec:results}), separating families where general
+resolution is exponentially stronger, families where both systems are hard, and
+satisfiable families where neither constructs a refutation.
+
+\item A quantification of the cost of clause learning in the regime where it
+earns nothing. On $\PHP{n}$, \CDCL\ is slower than \DPLL\ by a factor that
+grows monotonically with $n$ (Section~\ref{sec:pigeonhole}). Related
+observations appear in the literature; what we add is the measurement under
+matched implementations, which is what licenses attributing the loss to
+per-conflict overhead rather than to incidental engineering.
+
+\item A structural measurement that makes the above interpretable: \DPLL's
+search-tree size on $\PHP{n}$ grows by a factor of exactly $n$ per increment,
+to within \holeGrowthMaxDeviation\% at every step measured
+(Section~\ref{sec:pigeonhole}). Because the tree grows exactly as the formula's
+structure dictates and \DPLL's cost per node is near-constant across the
+family, the widening runtime gap can be attributed to \CDCL's per-conflict
+work rather than to either solver's search quality.
+
+\item A measurement protocol, reported in full because our own earlier work on
+this code base lacked most of it (Section~\ref{sec:method}): timeouts enforced
+inside the solver and reported as such rather than conflated with
+\textsc{unsat}; median-of-repeats timing at microsecond resolution; every
+reported model machine-verified against its formula; cross-validation of the
+two solvers over complete families rather than the timed sample; a
+reproducibility check confirming the recorded statistics are a property of the
+source rather than of one build; and a behavioural-equivalence test showing
+that the optimisations we applied leave both solvers' search statistics
+bit-identical.
+
+\item Two benchmark-integrity findings, both of the silent kind that produce
+plausible numbers for the wrong question
+(Sections~\ref{sec:misidentification} and~\ref{sec:dubois}): a widely used
+family is not the one its name suggests and cannot exhibit the separation it is
+cited for, and a distributed instance file is truncated in a way that inverts
+its satisfiability. We supply a generator for a family on which the separation
+really is a theorem, and a parser check for the second failure.
+\end{enumerate}
+
+\paragraph{What this paper is not.} It is not a solver competition entry, and
+the absolute runtimes should not be compared with those of
+CaDiCaL~\cite{cadical2024} or Kissat~\cite{biere2020}. It is not a new
+separation result; the theory it tests is established, and a genuine
+separation between deterministic \CDCL\ and all \DPLL\ configurations was
+obtained only recently by Samar, Vinyals and Ganesh~\cite{samar2026}. It is an
+experimental study, and an artifact for teaching the correspondence between
+solver behaviour and proof systems.
+
+\section{Background}
+\label{sec:background}
+
+\subsection{SAT and CNF}
+
+A \emph{literal} is a propositional variable $x$ or its negation $\bar x$; a
+\emph{clause} is a disjunction of literals; a formula in \emph{conjunctive
+normal form} (CNF) is a conjunction of clauses. We treat a clause as a set of
+literals and a CNF formula as a set of clauses, so the empty clause $\bot$ is
+unsatisfiable and the empty formula is satisfiable. A \emph{total} assignment
+maps every variable to $\{0,1\}$; a \emph{partial} assignment leaves some
+unassigned. A formula is satisfiable if some assignment makes every clause
+contain a true literal.
+
+Every propositional formula can be converted to CNF with at most linear growth
+by Tseitin encoding~\cite{tseitin1968}, so restricting attention to CNF is not
+a loss of generality. Cook's theorem~\cite{cook1971} establishes that deciding
+CNF satisfiability is NP-complete, and Karp~\cite{karp1972} placed it at the
+root of a large family of reductions.
+
+\subsection{Resolution}
+
+The \emph{resolution} rule~\cite{robinson1965} derives, from clauses
+$C \vee x$ and $D \vee \bar x$, the \emph{resolvent} $C \vee D$. A
+\emph{resolution refutation} of a CNF formula $F$ is a derivation of $\bot$ from
+the clauses of $F$ by repeated resolution. Resolution is sound and complete for
+unsatisfiable CNF: $F$ is unsatisfiable if and only if it has a resolution
+refutation.
+
+The \emph{size} of a refutation is its number of clauses. A refutation is
+\emph{tree-like} if every derived clause is used as a premise at most once; in
+general (``DAG-like'') resolution a derived clause may be reused arbitrarily
+often. Reuse is the whole difference, and it is not cosmetic: there are families
+whose general-resolution refutations are polynomial while every tree-like
+refutation is exponential~\cite{bensasson2001}. In the framework of Cook and
+Reckhow~\cite{cook1979}, tree-like and general resolution are distinct proof
+systems and general resolution is exponentially stronger.
+
+Two lower bounds matter here. Haken~\cite{haken1985} proved that every
+resolution refutation --- general, hence also tree-like --- of the pigeonhole
+principle $\PHP{n}$ has size $2^{\Omega(n)}$. Urquhart~\cite{urquhart1987}
+proved exponential lower bounds for formulas built from expander graphs, of
+which Tseitin parity formulas are the canonical example. Ben-Sasson and
+Wigderson~\cite{bensasson2001} unified much of this through the width--size
+theorem: if every refutation of $F$ requires clauses of width $w$, then every
+refutation has size $2^{\Omega(w^2/n)}$, where $n$ is the number of variables.
+Their result also isolates the separation we test, since the Tseitin formulas
+they study have short general-resolution refutations but require exponential
+tree-like size.
+
+\subsection{The two correspondences}
+\label{sec:correspondence}
+
+The connection to solvers is as follows.
+
+\paragraph{\DPLL\ and tree-like resolution.} A \DPLL\ run on an unsatisfiable
+formula explores a binary tree whose internal nodes are branching decisions and
+whose leaves are conflicts. Reading the tree bottom-up and labelling each node
+with the clause refuting its subtree yields a tree-like resolution refutation of
+size proportional to the tree. The simulation runs in both directions up to
+polynomial factors, so \DPLL\ and tree-like resolution are polynomially
+equivalent. A $2^{\Omega(n)}$ tree-like lower bound is therefore a
+$2^{\Omega(n)}$ lower bound on \DPLL\ runtime, for every branching heuristic.
+
+\paragraph{\CDCL\ and general resolution.} When \CDCL\ reaches a conflict it
+derives a new clause by resolving the conflicting clause against the reason
+clauses on its trail, and \emph{retains} it. A retained clause can participate
+in many later derivations, which is exactly the reuse that distinguishes general
+from tree-like resolution. Pipatsrisawat and
+Darwiche~\cite{pipatsrisawat2011} showed that \CDCL\ with non-deterministic
+branching and restarts polynomially simulates general resolution, completing
+the correspondence.
+
+Two qualifications are essential to interpreting our results, and are often
+dropped in textbook presentations.
+
+First, the simulation is of \emph{non-deterministic} \CDCL. Real solvers replace
+that non-determinism with heuristics, and the substitution is not free: Vinyals
+\cite{vinyals2020} exhibits formulas with polynomial-size resolution refutations
+that require exponential time for \CDCL\ under common decision heuristics
+including VSIDS variants, VMTF and LRB --- and which become trivial under a
+static order. Li et al.~\cite{li2020} show analogously that restart policy
+alone can separate \CDCL\ configurations. Upper bounds on the proof system are
+therefore not upper bounds on any particular solver. The first polynomial
+upper bound for a fully deterministic \CDCL\ configuration, together with an
+exponential separation from every \DPLL\ configuration, was obtained only
+recently by Samar, Vinyals and Ganesh~\cite{samar2026}, using the ordering
+principle rather than the families we study.
+
+Second, automating resolution is hard. Atserias and
+M\"uller~\cite{atserias2020} proved that finding a shortest resolution
+refutation is NP-hard, and G\"o\"os et al.~\cite{goos2020} proved the analogue
+for cutting planes. Heuristic-driven solver design is thus a necessity rather
+than an engineering convenience, which is why the heuristic sensitivity in the
+previous paragraph cannot simply be designed away.
+
+\subsection{Engineering in modern CDCL}
+
+The solvers we compare implement a standard subset of the techniques that make
+\CDCL\ practical: two-watched-literal Boolean constraint
+propagation~\cite{moskewicz2001}, first unique implication point (1-UIP)
+conflict analysis~\cite{marques1999}, non-chronological backjumping, the VSIDS
+branching heuristic~\cite{moskewicz2001}, Luby-sequence
+restarts~\cite{luby1993}, literal block distance (LBD) clause-quality
+scoring~\cite{audemard2009}, and self-subsuming clause minimisation, with
+parameter defaults following MiniSat~\cite{een2004}; the Handbook of
+Satisfiability~\cite{handbook2009} surveys these techniques in full. They omit
+the
+preprocessing and inprocessing layers --- bounded variable
+elimination~\cite{een2005}, subsumption, vivification, blocked clause
+elimination --- that account for much of the remaining gap to
+CaDiCaL~\cite{cadical2024} and Kissat~\cite{biere2020}. They also omit proof
+logging; we return to this in Section~\ref{sec:threats}.
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Proof complexity of the families we use.} The lower bounds we test
+against are classical: Haken~\cite{haken1985} for pigeonhole,
+Urquhart~\cite{urquhart1987} for expander-based formulas, Ben-Sasson and
+Wigderson~\cite{bensasson2001} for the width--size method that yields both,
+and Beame et al.~\cite{beame1998} for random $k$-CNF. Atserias and
+Dalmau~\cite{atserias2003} give a combinatorial characterisation of resolution
+width, and Esteban and Tor\'an~\cite{esteban2001} and
+Nordstr\"om~\cite{nordstrom2013} study space and space--length trade-offs.
+
+\paragraph{Probing solvers with crafted benchmarks.} The methodology of using
+combinatorial families with known proof complexity as a diagnostic for solver
+reasoning power is established. CNFgen~\cite{lauria2017} was built to generate
+precisely such families, and Elffers et al.~\cite{elffers2018} apply the
+approach to pseudo-Boolean solvers, asking how efficiently a solver realises the
+proof system it nominally has access to. Our study applies the same logic to the
+\DPLL--\CDCL\ pair, with the difference that we control the implementation
+rather than the solver, so that the comparison isolates the inference mechanism.
+
+\paragraph{The limits of the CDCL--resolution correspondence.} A line of work
+establishes that the polynomial simulation of general resolution by \CDCL\ is
+fragile under the heuristic choices real solvers must make.
+Vinyals~\cite{vinyals2020} gives formulas that are easy for resolution and for
+\CDCL\ with a static variable order, yet exponentially hard for \CDCL\ under
+VSIDS, VMTF and LRB. Li et al.~\cite{li2020} separate \CDCL\ configurations by
+restart policy alone. Samar, Vinyals and Ganesh~\cite{samar2026} give the first
+polynomial upper bound for a fully deterministic \CDCL\ configuration together
+with an exponential separation from every \DPLL\ configuration. Our pigeonhole
+result is a complementary empirical observation in the opposite direction: where
+the proof system itself offers no asymptotic gain, the machinery that realises
+the simulation is a measurable net cost.
+
+\paragraph{Pigeonhole and CDCL.} That $\PHP{n}$ is hard for resolution, and
+hence for both solvers, follows from Haken~\cite{haken1985}; the practical
+consequence that clause learning does not help on it is part of the folklore of
+solver engineering. We are not claiming the qualitative fact as novel. What the
+matched-implementation design adds is a defensible magnitude for the overhead
+and evidence that it grows with instance size rather than sitting at a constant
+factor.
+
+\paragraph{Proof-producing solvers.} Because UNSAT answers are not
+self-certifying, competition solvers emit machine-checkable refutations in the
+DRAT format~\cite{wetzler2014,heule2013}. Our solvers do not, which bounds the
+strength of our UNSAT correctness claims; see Section~\ref{sec:threats}.
+
+\section{The Two Solvers}
+\label{sec:solvers}
+
+Both solvers are written in C++17 and share a DIMACS parser, a clause
+representation (\texttt{std::vector<int>} with DIMACS literal encoding), a
+three-valued assignment vector, a statistics structure, a resource-budget
+facility, and the command-line front end that drives measurement. The shared
+code is approximately \sharedLoc\ lines; the solver-specific code is
+\dpllLoc\ lines for \DPLL\ and \cdclLoc\ lines for \CDCL.
+
+\subsection{The DPLL baseline}
+
+The baseline is classical \DPLL: recursive branching with unit propagation,
+pure-literal elimination and chronological backtracking. Propagation is
+implemented by rescanning the clause list until no unit clause remains, and the
+branching heuristic scores unassigned variables by weighted occurrence in
+currently unsatisfied clauses, preferring shorter clauses.
+
+We deliberately did \emph{not} give the baseline watched literals. Watched
+literals are a propagation data structure, not an inference rule, so adding them
+would change the constant factor without changing the proof system; but the
+baseline's role is to stand for classical \DPLL, and clause rescanning is what
+classical \DPLL\ does. For the same reason it has no activity-based branching
+heuristic and no restarts: those are \CDCL-era techniques, and a ``\DPLL'' that
+had them would not be the object the tree-like resolution correspondence is
+about.
+
+The consequence is that the baseline differs from our \CDCL\ in three ways at
+once --- inference rule, propagation data structure, and search heuristic ---
+and all three favour \CDCL. A raw runtime ratio therefore does not by itself
+attribute a gap to any one of them. This is why we report decision, node,
+propagation and conflict counts alongside every runtime: those counts are
+independent of the propagation data structure, so when they move together with
+the runtime the conclusion does not rest on it. Sections~\ref{sec:pigeonhole}
+and~\ref{sec:ordering} are cases where they do;
+Section~\ref{sec:sat} contains one case where they do not, and we identify it
+as a heuristic effect rather than a proof-system one. Readers should read the
+runtime comparisons throughout as comparing \emph{a classical \DPLL\
+implementation} with \emph{a modern \CDCL\ implementation}, not as comparing
+tree-like with general resolution directly.
+
+\subsection{The CDCL solver}
+
+The \CDCL\ solver implements the main loop of
+Marques-Silva and Sakallah~\cite{marques1999} with the engineering of
+Chaff~\cite{moskewicz2001} and MiniSat~\cite{een2004}: two-watched-literal
+propagation with a separate binary-clause implication list, 1-UIP conflict
+analysis, self-subsuming clause minimisation, non-chronological backjumping,
+VSIDS branching with decay $0.95$, phase saving, Luby restarts with base $100$,
+and LBD-based clause-database reduction that retains clauses of LBD $\le 2$ and
+clauses currently acting as reasons. Parameters follow MiniSat defaults and were
+\emph{not} tuned; Section~\ref{sec:threats} discusses the consequences.
+
+\subsection{Metric definitions}
+\label{sec:metrics}
+
+Because the two solvers count different events, we state the definitions
+precisely. Conflating them is a real hazard: the two solvers' propagation
+counters were originally written to different CSV columns in our own earlier
+work on this code base.
+
+\begin{itemize}
+\item \textbf{Propagations} is the number of literals assigned by \emph{unit}
+propagation. The two counters measure the same event, but they do not cover the
+same ground: our \DPLL\ also assigns literals by pure-literal elimination, a
+step \CDCL\ does not have, and those assignments are counted separately as
+\textbf{pure literals} rather than folded in. A comparison of total implied
+assignments therefore has to add the two \DPLL\ figures together, and we do so
+explicitly wherever we make one. We spell this out because the omission is easy
+to miss and runs in the direction that flatters the baseline.
+
+\item \textbf{Decisions} for \CDCL\ is the number of decision levels opened.
+For \DPLL\ it is the number of \emph{branch attempts}, so a variable explored in
+both polarities contributes two. \DPLL\ decisions are consequently up to twice
+the number of branch variables and are not directly comparable to \CDCL\
+decisions; we compare them only within a solver, across instance sizes.
+
+\item \textbf{Nodes} (\DPLL\ only) is the number of recursive search nodes
+entered, the natural measure of tree-like refutation size.
+
+\item \textbf{Conflicts} for \CDCL\ is the number of conflict analyses
+performed. For \DPLL\ it is the number of search nodes closed by a conflict,
+either because propagation derived the empty clause or because both branches
+failed.
+
+\item \textbf{Runtime} is wall-clock milliseconds at microsecond resolution,
+reported as the median of repeated runs (Section~\ref{sec:method}).
+\end{itemize}
+
+\subsection{Behaviour-preserving optimisation}
+\label{sec:equivalence}
+
+While preparing this study we applied several optimisations to both solvers:
+removing a provably redundant full-formula scan from the \DPLL\ propagation
+loop, replacing per-conflict heap allocations in \CDCL's conflict analysis and
+LBD computation with reused buffers cleared only on touched entries, and
+replacing a per-candidate linear scan in \CDCL's clause-database reduction with
+a single marking pass.
+
+Each of these is intended to change constant factors only. We tested that claim
+rather than asserting it, by rebuilding the pre-optimisation revision and
+comparing the two binaries instance by instance. On a battery of
+\equivCases\ (solver, instance) cases they agree on the verdict and on the
+decision and propagation counts \emph{exactly}, with no discrepancy anywhere.
+The optimisations therefore do not alter the search, and the resulting
+speedups --- about $1.25\times$ for \DPLL\ on pigeonhole, formula-dependent for
+\CDCL\ --- are constant-factor effects.
+
+The battery is drawn from the fast instances of every family except
+\texttt{SW100-8-7}, which has to be excluded for a reason worth stating: the
+reference revision predates the timeout, so an instance the baseline cannot
+decide would run forever, and the baseline decides none of that family. The
+check is therefore strongest exactly where the baseline is strongest, and we
+rely on the reproducibility check of Section~\ref{sec:method} --- which does
+cover every family --- for the rest.
+
+We regard this kind of check as the minimum due diligence for a performance
+claim about a search procedure. Asserting that an optimisation is
+``behaviour-preserving'' is cheap; a search procedure's output is a number, and
+comparing the numbers takes an afternoon.
+
+\section{Experimental Method}
+\label{sec:method}
+
+\paragraph{Platform.} All measurements were taken on an Apple MacBook Air
+(M1, 8\,GB RAM, macOS~26). Both solvers were compiled with
+\texttt{clang++ -std=c++17 -O2 -DNDEBUG} from the same source tree and the same
+command line, and the sweep was run as a single sequential process. Correctness
+checks, which record verdicts rather than times, were sometimes run alongside
+it; no second \emph{timing} run was ever in flight. The one quantity this could
+still perturb is the search-step count a timed-out run happens to reach, and
+Section~\ref{sec:threats} explains why we do not treat those as measurements in
+any case.
+
+\paragraph{Timeout.} Every run is bounded by a \timeoutSeconds\,s wall-clock
+budget enforced \emph{inside} the solver, which polls a steady clock once every
+1024 search steps so that the check does not perturb the cheap-per-node
+baseline. A run that exhausts its budget returns a distinguished
+\texttt{TIMEOUT} status, never \textsc{unsat}; a solver that conflated the two
+would silently fabricate refutations. Timed-out runs appear in all tables
+rather than being dropped from them.
+
+Polling every 1024 steps makes the limit approximate rather than exact, and on
+the \DPLL\ baseline it can be visibly so: a single search node there involves a
+full scan of the clause list, so on the largest instances 1024 nodes is
+several seconds of work. Across the \timeoutRuns\ runs that hit the budget, the
+worst overshoot was \timeoutWorstMs\,ms, or \timeoutWorstPercent\%. Since every
+one of those runs is reported only as ``did not finish'', an overshoot of a few
+per cent changes nothing we conclude; we state it because a budget described as
+enforced should say how precisely.
+
+The solver also accepts a conflict limit, which we do not use for the results
+here but which the unit tests exercise. It is worth recording why they do: the
+first version of the budget was wired into \DPLL\ without passing the conflict
+count through, so the limit was accepted on the command line and silently never
+fired. Nothing in the output revealed this --- runs simply ran to completion,
+which is exactly what they would do if the limit had been generous. A test
+asserting that a conflict-limited run returns ``undecided'' rather than a
+verdict found it immediately. We mention it because it is the same failure mode
+as the benchmark problems in Section~\ref{sec:misidentification}: a control
+that does nothing looks identical to a control that was not needed.
+
+\paragraph{Repetition and timing.} Timing a millisecond-scale instance once
+yields a number dominated by scheduling noise. Each instance is therefore
+re-timed until either two seconds of measurement have accrued or five runs have
+completed, and we report the median; expensive instances are measured exactly
+once, since their runtimes are orders of magnitude above the noise floor. Each
+row records the number of runs it summarises. Single-sample timing of short
+runs is a well-documented source of spurious experimental
+conclusions~\cite{mytkowicz2009}. Because both solvers are
+deterministic, the search statistics must be identical across repeats; the
+harness checks this on every instance and warns otherwise. No warning was
+triggered in the runs reported here.
+
+\paragraph{Correctness.} Two checks stand behind the results, and both are
+independent of timing, so they cover far more instances than the timed sweep.
+
+First, every satisfying assignment the solvers report is checked against the
+formula clause by clause before being believed. The check requires each clause
+to contain an explicitly assigned true literal, so a partial model that merely
+fails to falsify a clause does not pass. \satVerified\ of the
+\satInstances\ satisfiable results in the timed sweep passed, the status is
+recorded on every row, and the solver exits non-zero on failure, so a bad model
+cannot pass silently into the data.
+
+Second, we cross-validate the two solvers over \emph{complete} families rather
+than the timed sample: \xvInstances\ instances across \xvFamilies\ families,
+\xvRuns\ solver runs, \xvVerified\ verified satisfying assignments,
+\xvAgreements\ instances on which both solvers reached a verdict. There were
+\xvDisagreements\ disagreements and \xvUnexpected\ verdicts contradicting a
+family's documented satisfiability.
+
+That last count earns its place. It is the check that caught the truncated
+benchmark file of Section~\ref{sec:dubois}, which reported \textsc{sat} in a
+family documented as unsatisfiable and would otherwise have passed unnoticed:
+nothing else about the run looked wrong. That file is now refused at parse
+time, so it appears in the current report as
+\xvRejected\ correctly-rejected runs rather than as anomalous verdicts --- but
+it was the expected-satisfiability check, not the parser, that found it.
+
+Neither check certifies an \textsc{unsat} answer, which would require proof
+logging; Section~\ref{sec:threats} returns to this.
+
+\paragraph{Benchmarks.} We use \numInstances\ instances from eleven families
+drawn from SATLIB~\cite{hoos2000} and the DIMACS archive~\cite{dimacs1993},
+selected to span the regions of the proof-complexity landscape identified in
+Section~\ref{sec:correspondence}:
+
+\begin{itemize}
+\item \textbf{pigeonhole} (\textsc{unsat}): $\PHP{n}$ for $n = 6,\dots,10$.
+Exponentially hard for \emph{general} resolution~\cite{haken1985}, hence for
+both solvers. This is the ``both systems hard'' regime.
+
+\item \textbf{ordering} (\textsc{unsat}): linear ordering principle formulas
+$\mathrm{LOP}_n$ for $n = 6,\dots,16$, asserting that a finite linear order has
+no minimal element. General resolution refutes $\mathrm{LOP}_n$ in size
+$O(n^3)$~\cite{stalmarck1996}, while tree-like resolution requires
+$2^{\Omega(n)}$~\cite{bonet2001}. This is the canonical separating family and
+therefore the one that directly tests the correspondence of
+Section~\ref{sec:correspondence}.
+
+\item \textbf{tseitin} (\textsc{unsat}): Tseitin parity formulas over random
+3-regular graphs on $20$ to $80$ vertices, with odd total charge. On expanders
+these require $2^{\Omega(n)}$ \emph{general} resolution~\cite{urquhart1987},
+so they join pigeonhole in the regime where neither solver can escape
+exponential scaling. We include them for two reasons: a second instance of
+that regime guards against reading one family's behaviour as the regime's, and
+these are the formulas that the \texttt{par*} instances are commonly mistaken
+for (Section~\ref{sec:misidentification}), so having the real thing alongside
+makes the distinction concrete.
+
+\item \textbf{chessboard} (\textsc{unsat}): mutilated chessboard instances for
+boards of side $4$ to $14$ --- tile the board with dominoes after removing two
+opposite corners. The obstruction is a counting argument on a two-colouring,
+which resolution cannot state compactly~\cite{alekhnovich2004}, and it is
+structurally unlike pigeonhole's symmetry obstruction.
+
+\item \textbf{random3sat} (mixed): uniform random 3-SAT on 150 variables at
+clause-to-variable ratios from $3.0$ to $6.0$, three instances per ratio,
+spanning the satisfiability threshold near $4.26$. This family varies
+difficulty along an axis that has nothing to do with refutation structure, and
+is included as a control: a solver pair that differed only through proof
+complexity should show no interesting pattern here.
+
+\item \textbf{dubois} (\textsc{unsat}): crafted chain formulas from Dubois's
+\texttt{gensathard} generator, designed to resist backtracking search. Their
+proof complexity is not characterised in the literature as far as we are aware,
+so we treat them as an empirical rather than a theoretically predicted case.
+
+\item \textbf{parity} (\textsc{sat}): the SATLIB \texttt{par8-*} and
+\texttt{par16-*} instances, in both plain and simplified (``\texttt{-c}'')
+encodings.
+
+\item \textbf{flat50-115} (\textsc{sat}): flat graph-colouring instances, 50
+vertices and 115 edges, sampled from the 1000-instance SATLIB family.
+
+\item \textbf{uf20-91} (\textsc{sat}): uniform random 3-SAT at the
+satisfiability threshold, sampled from the 1000-instance family.
+
+\item \textbf{SW100-8-7} (\textsc{sat}): small-world graph-colouring
+instances, 500 variables and 3100 clauses each.
+
+\item \textbf{beijing} (mixed): a sample from the SAT Competition Beijing
+collection, the largest and least structured instances we use.
+\end{itemize}
+
+The \texttt{ordering}, \texttt{tseitin}, \texttt{chessboard} and
+\texttt{random3sat} families are generated rather than downloaded. That is
+deliberate: their satisfiability follows from the construction, so a wrong
+answer is detectable without trusting a label, and the generators are seeded
+and included in the artifact, so the instances are reproducible byte for byte.
+
+\paragraph{A caution on family identification.}
+\label{sec:misidentification}
+Two of these families are easy to mistake for something else, and the mistakes
+change what a measurement means. We flag them because we made the first one
+ourselves in earlier unpublished work on this code base, and because the
+resulting misattribution is not self-correcting: the solvers still produce
+plausible-looking numbers.
+
+The SATLIB \texttt{par8}/\texttt{par16}/\texttt{par32} instances are
+\emph{not} Tseitin parity formulas over expander graphs. They are Crawford's
+encodings of the problem of \emph{learning} a parity function from examples, and
+they are \textbf{satisfiable} --- a fact recorded in the comment header of every
+file. Resolution lower bounds are therefore irrelevant to them: neither solver
+constructs a refutation, so no separation between tree-like and general
+resolution can be observed on this family, whatever the measured runtime gap.
+They remain a useful satisfiable benchmark, and we report them as one.
+
+Tseitin formulas over expanders are a different object, and they would not serve
+as a separating family either: Urquhart~\cite{urquhart1987} proves them
+exponentially hard for \emph{general} resolution, so they belong with
+pigeonhole in the ``both systems hard'' regime. This is precisely why we add
+$\mathrm{LOP}_n$, for which the separation is a theorem.
+
+Two family names encode parameters rather than sizes:
+\texttt{flat50-115} denotes 50 vertices and 115 edges and contains 1000
+instances, and \texttt{SW100-8-7} has 500 variables and 3100 clauses rather
+than 100 variables.
+
+Finally, one distributed benchmark file is simply corrupt. We excluded
+\texttt{dubois100.cnf} after finding that it contains 598 of the 800 clauses its
+header declares, which makes it satisfiable where the rest of its family is not;
+Section~\ref{sec:dubois} gives the details. We now validate the clause count on
+parse. Of the 3355 benchmark files in the repository, two have headers that
+disagree with their bodies.
+
+Samples from the large families are drawn with a fixed seed and are recorded in
+the artifact, so the selection is reproducible.
+
+\paragraph{Data provenance.} Every number in this paper comes from a single
+measurement CSV, and every table and in-text figure is generated from that CSV
+programmatically rather than transcribed.
+
+Because the solvers are deterministic, the statistics in that CSV are a
+property of the source rather than of a particular build, and we check this
+rather than assume it: re-running \reproRows\ of the recorded rows with the
+final binary reproduces the status and the decision, propagation and conflict
+counts exactly. Timed-out rows are excluded from the check, since where a run
+stops depends on the clock. The same check is what establishes determinism, and
+determinism is what licenses reporting a median runtime over repeated runs
+without also reporting variance in the counts.
+
+The CSV, the harness, the formula generator, the equivalence test, the
+reproducibility check and the table generator are all included in the
+artifact.
+
+\section{Results}
+\label{sec:results}
+
+Table~\ref{tab:summary} gives the per-family picture. Reading it against the
+regimes of Section~\ref{sec:correspondence} yields three distinct behaviours,
+and the rest of this section takes them in turn. Throughout, note the asymmetry
+in what a runtime comparison can establish: where \DPLL\ merely loses, the
+proof systems may or may not be responsible, but where \DPLL\ \emph{wins} the
+explanation must be constant factors, since no proof system argument favours
+tree-like resolution.
+
+\input{tables/summary}
+
+\subsection{Pigeonhole: where learning earns nothing, it costs}
+\label{sec:pigeonhole}
+
+Haken's bound~\cite{haken1985} applies to general resolution, so no amount of
+clause reuse can make $\PHP{n}$ tractable; both solvers must scale
+exponentially. The theory says nothing about which will be faster.
+
+The measurement (Table~\ref{tab:pigeonhole}, Figure~\ref{fig:pigeonhole}) is
+that \CDCL\ is \emph{slower}, and that the margin widens monotonically: a factor
+of \holeEightRatio\ at $n = 8$, \holeNineRatio\ at $n = 9$, and at $n = 10$
+\DPLL\ finishes in \holeTenDpllMs\,ms while \CDCL\ does not finish at all
+within the budget.
+
+\input{tables/pigeonhole}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/pigeonhole.pdf}
+\caption{Pigeonhole. \emph{Left:} runtime, log scale; crosses mark timeouts
+plotted at the budget. The \CDCL\ curve sits above the \DPLL\ curve and
+diverges from it. \emph{Right:} \DPLL\ search-tree size against the prediction
+$N_n = n \cdot N_{n-1}$, which the measured counts follow almost exactly. The
+two panels together separate tree size from per-node cost.}
+\label{fig:pigeonhole}
+\end{figure}
+
+Two observations make this interpretable rather than merely surprising.
+
+First, \CDCL\ is doing \emph{less} search, not more. At $n = 9$, the largest
+instance both solvers decide, \CDCL\ closes the refutation with
+\holeNineCdclConflicts\ conflicts against \DPLL's \holeNineDpllNodes\ search
+nodes --- a factor of \holeNineStepRatio\ fewer steps. It still takes
+\holeNineRatio\ times as long. Clause learning does prune: the learned
+clauses close off subtrees that \DPLL\ re-explores. The pruning simply does not
+pay for its own cost, because on this family there is no asymptotic saving
+available --- Haken's bound forbids one --- and so each conflict's 1-UIP
+traversal, VSIDS update, LBD computation and clause-database bookkeeping buys
+only a constant-factor reduction in a quantity that is exponential either way.
+
+The propagation counts also locate the crossover, and they need care. At $n = 6$
+\CDCL\ performs \emph{more} unit propagations than \DPLL\
+(\holeSixCdclProps\ against \holeSixDpllProps); the ordering only reverses at
+$n = 9$. Part of that gap is a measurement artifact rather than a real
+difference: \DPLL\ also assigns literals by pure-literal elimination, which
+\CDCL\ does not do and which its propagation counter does not include. Adding
+them back gives \DPLL\ \holeSixTotalImplied\ implied assignments at $n = 6$ and
+\holeNineTotalImplied\ at $n = 9$, against \CDCL's \holeSixCdclProps\ and
+\holeNineCdclProps. The direction of the comparison survives the correction ---
+\CDCL\ still does more implied-assignment work at $n = 6$ and
+\holeNineImpliedRatio\ times less at $n = 9$ --- but the margin at $n = 9$
+narrows once the baseline is credited with all the assignments it makes.
+
+The runtime ratio, meanwhile, worsens monotonically across the entire family,
+including over the range where \CDCL\ is doing \emph{more} propagation work and
+the range where it is doing less. The growing cost therefore does not live in
+the propagation counts at all; it lives in the per-conflict work surrounding
+them, which is what the clause database makes more expensive as it grows.
+
+Second, we can check that the widening gap is not an artifact of the \DPLL\
+baseline's search behaving unusually well. \DPLL's node count on $\PHP{n}$
+satisfies
+\[
+  N_n \;=\; n \cdot N_{n-1}
+\]
+to within \holeGrowthMaxDeviation\% at every step we measured: the measured
+growth factors are \holeGrowthFactors, against the predicted
+\holeGrowthPredicted. The tree therefore grows factorially, exactly as the
+structure of the formula suggests, with no heuristic luck involved, and
+\DPLL's per-node cost is essentially constant across the family. \CDCL's cost
+per conflict, by contrast, grows with the size of its clause database. That, and
+not a difference in search quality, is what the widening ratio measures.
+
+We stress what this does and does not show. It does not show that \CDCL\ is a
+poor algorithm, nor that clause learning is a poor idea; the following
+subsections show the opposite, including on another family that is equally
+hard for general resolution. Nor does it show that clause learning costs more
+than it saves whenever the proof system is hard for both --- that
+generalisation is tempting, and Section~\ref{sec:tseitin} refutes it. What
+pigeonhole shows is narrower: that \CDCL's advantage is contingent, that it can
+be negative, and that the loss can grow with scale. Readers of the textbook
+correspondence sometimes take ``\CDCL\ polynomially simulates general
+resolution'' to license ``\CDCL\ dominates \DPLL''; it does not, and
+pigeonhole is the counterexample.
+
+\subsection{Ordering principle: the separation, realised}
+\label{sec:ordering}
+
+$\mathrm{LOP}_n$ is the case where the theory makes a sharp, directional
+prediction: general resolution needs $O(n^3)$~\cite{stalmarck1996}, tree-like
+resolution needs $2^{\Omega(n)}$~\cite{bonet2001}, so \DPLL\ should fail
+exponentially while \CDCL\ should not.
+
+The family is also where the strongest available theoretical statement about
+these two algorithms lives. Samar, Vinyals and Ganesh~\cite{samar2026} prove
+that a \emph{deterministic} \CDCL\ configuration, using a VSIDS variant rather
+than the non-deterministic branching that the classical simulation
+assumes~\cite{pipatsrisawat2011}, decides the ordering principle in polynomial
+time, and that this separates it exponentially from every \DPLL\
+configuration. Their result concerns a specific configuration and ours a
+different one, so our measurement is not a test of their theorem. But it does
+mean the family is the natural place to look for the separation in practice,
+which is why we generate it.
+
+\input{tables/ordering}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/ordering.pdf}
+\caption{Linear ordering principle. \emph{Left:} runtime. \DPLL's curve is
+straight on a log axis --- clean exponential growth --- and crosses the budget;
+\CDCL's is far flatter. \emph{Right:} \DPLL\ search nodes against \CDCL\
+conflicts, with a fitted power law for \CDCL. The reference curve is a fit to
+the measurements, not the $O(n^3)$ proof-size bound: the number of conflicts a
+solver needs is a different quantity from the size of the shortest proof. The
+contrast between an exponential and a polynomial curve is the separation the
+correspondence predicts.}
+\label{fig:ordering}
+\end{figure}
+
+This is what we observe, and it is the cleanest result in the study. \DPLL\
+decides \orderingDpllSolved\ of \orderingDpllTotal\ instances and exceeds the
+budget from $n = \orderingDpllFirstTimeout$ onwards; \CDCL\ decides every
+instance it was given, taking \orderingCdclMaxMs\,ms at $n =
+\orderingCdclMaxN$.
+
+The shapes of the two curves differ in the way the theory predicts, and we can
+say so quantitatively rather than by eye. Fitting both an exponential and a
+power law to each solver's search effort over the instances it decided:
+
+\begin{center}
+\small
+\begin{tabular}{@{}l r r l@{}}
+\toprule
+ & exponential $R^2$ & power-law $R^2$ & better fit \\
+\midrule
+\DPLL\ (search nodes) & \orderingDpllExpR & \orderingDpllPolyR
+  & exponential, $\times\orderingDpllExpBase$ per increment \\
+\CDCL\ (conflicts)    & \orderingCdclExpR & \orderingCdclPolyR
+  & power law, $n^{\orderingCdclPolyDegree}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\DPLL's node count is better described as exponential, growing by a factor of
+\orderingDpllExpBase\ per increment of $n$. \CDCL's conflict count is better
+described by a polynomial. Eleven instances cannot establish an asymptotic
+rate and we do not claim one; what the fits support is the weaker and
+sufficient statement that the two solvers are on visibly different curves,
+which is exactly the qualitative prediction.
+
+One detail is worth not glossing over. \CDCL's fitted exponent,
+$n^{\orderingCdclPolyDegree}$, sits well above the $O(n^3)$ bound on the
+\emph{shortest} general-resolution refutation~\cite{stalmarck1996}. There is no
+contradiction --- the number of conflicts a solver needs is not the size of the
+optimal proof, and the simulation result~\cite{pipatsrisawat2011} concerns
+non-deterministic branching rather than VSIDS --- but it is a concrete instance
+of the gap that Elffers et al.~\cite{elffers2018} set out to probe: having
+access to a proof system is not the same as realising its power. \CDCL\ escapes
+the exponential wall that confines \DPLL\ here, and still pays several extra
+polynomial factors over what the proof system permits.
+
+The qualitative difference from pigeonhole is the point. The two families are
+similar in surface respects --- both are small, highly symmetric, crafted
+\textsc{unsat} formulas of a few hundred variables --- and a reader who knew
+only that \CDCL\ is ``the modern algorithm'' could not predict that it loses on
+one and wins overwhelmingly on the other. What distinguishes them is not size,
+density or symmetry but the proof complexity of the family: whether general
+resolution is exponentially shorter than tree-like resolution. This is the
+sense in which proof complexity is predictive of solver behaviour, and it is the
+observation we would want a student to take away.
+
+
+\subsection{Tseitin: both systems hard, and CDCL wins anyway}
+\label{sec:tseitin}
+
+Pigeonhole invites a tidy generalisation --- \emph{when both proof systems are
+exponentially hard, clause learning costs more than it saves} --- and this
+family refutes it.
+
+Tseitin formulas over expanders require $2^{\Omega(n)}$ general
+resolution~\cite{urquhart1987}, so they sit in the same regime as pigeonhole:
+no amount of clause reuse makes them tractable. Yet the outcome is the
+opposite. \DPLL\ decides \tseitinDpllSolved\ of \tseitinDpllTotal\ instances
+and exceeds the budget from $n = \tseitinDpllFirstTimeout$ vertices; \CDCL\
+decides \tseitinCdclSolved\ of \tseitinCdclTotal, reaching
+$n = \tseitinCdclMaxDecidedN$ in \tseitinCdclMaxMs\,ms.
+
+\input{tables/tseitin}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/tseitin.pdf}
+\caption{Tseitin parity formulas, on the same axes as
+Figure~\ref{fig:ordering} so the two can be compared directly. There,
+\CDCL's curve bends away from the straight line; here both solvers stay
+straight on a logarithmic axis --- two exponentials --- and only the gradient
+differs. That is the distinction between a separation and a large constant.}
+\label{fig:tseitin}
+\end{figure}
+
+The fits say what is going on, and they say it precisely. For \emph{both}
+solvers an exponential describes the search effort better than a power law
+--- \DPLL\ $R^2 = \tseitinDpllExpR$ against \tseitinDpllPolyR, \CDCL\
+$R^2 = \tseitinCdclExpR$ against \tseitinCdclPolyR\ --- exactly as
+Urquhart's bound requires. What differs is the base: \DPLL's effort grows by a
+factor of \tseitinDpllExpBase\ per added vertex, \CDCL's by
+\tseitinCdclExpBase. Both curves are exponential; one is simply much shallower.
+
+Set this beside Sections~\ref{sec:pigeonhole} and~\ref{sec:ordering} and the
+three-way classification we began with needs refining:
+
+\begin{itemize}
+\item On $\mathrm{LOP}_n$, \CDCL's effort is better described by a
+\emph{polynomial} while \DPLL's is exponential. This is a separation, and it
+is the case the correspondence predicts.
+
+\item On Tseitin, both are exponential and \CDCL\ wins by a large constant in
+the exponent. No separation, but a decisive practical advantage.
+
+\item On pigeonhole, both are exponential and \CDCL\ \emph{loses}, because its
+per-conflict overhead outgrows the shallower exponent it buys.
+\end{itemize}
+
+So ``both proof systems are hard'' does not determine which solver wins; it
+only rules out a separation. Within that regime the outcome turns on two
+competing constants --- how much clause learning flattens the exponent, and how
+much each conflict costs to process --- and these can land either way. One
+family would not have shown this. It is a small instance of a general hazard in
+benchmark-driven claims: a regime characterised by a theorem can still contain
+qualitatively different behaviours, and the theorem does not tell you which one
+you are looking at.
+
+\subsection{Mutilated chessboard}
+\label{sec:chessboard}
+
+The mutilated chessboard asks for a domino tiling of an $n \times n$ board
+with two opposite corners removed. It is unsatisfiable by a colouring
+argument --- the removed corners share a colour, so the two colour classes have
+unequal size while every domino covers one of each --- and resolution cannot
+state that argument compactly~\cite{alekhnovich2004}.
+
+\input{tables/chessboard}
+
+The behaviour matches Tseitin's rather than pigeonhole's: \DPLL\ decides
+\chessDpllSolved\ of \chessDpllTotal\ boards and exceeds the budget from
+$n = \chessDpllFirstTimeout$, while \CDCL\ decides \chessCdclSolved\ and
+reaches $n = \chessCdclMaxDecidedN$ in \chessCdclMaxMs\,ms. We include the
+family because its obstruction is a counting argument rather than pigeonhole's
+symmetry, and because it is a second data point for the claim just made: two
+families in the hard-for-both regime, both with \CDCL\ well ahead, against
+pigeonhole where it is behind.
+
+\subsection{Random 3-SAT: a control}
+\label{sec:random}
+
+The crafted families all vary difficulty by varying refutation structure. This
+one varies it by density instead, and serves as a control: a difference
+between the solvers that appeared here as well would suggest that what we are
+measuring is not specific to proof complexity at all.
+
+We sample \rndCount\ uniform random 3-SAT instances on \rndVars\ variables at
+clause-to-variable ratios from \rndMinRatio\ to \rndMaxRatio, three per ratio.
+The satisfiability threshold for random 3-SAT lies near $4.26$: below it
+instances are satisfiable with high probability, above it unsatisfiable, and
+difficulty peaks at the crossing.
+
+That is what we see, and more sharply than the sample size deserves.
+\CDCL\ returns \textsc{sat} on every instance below ratio $4.26$ and
+\textsc{unsat} on every instance above it; ratio $4.26$ itself is the only
+mixed one in the sweep, at two satisfiable and one not
+(\rndSatCount\ and \rndUnsatCount\ across all ratios). Median runtime rises
+monotonically from \rndEasyMs\,ms at ratio \rndMinRatio\ to
+\rndPeakMs\,ms at ratio \rndPeakRatio, a factor of \rndPeakFactor, then falls
+away again to a few milliseconds by ratio \rndMaxRatio.
+
+The easy--hard--easy curve is textbook, and it is orthogonal to everything else
+in this paper: it is a property of how constrained the instance is, not of how
+long its refutation has to be. The control behaves as a control should.
+
+\subsection{Dubois: crafted UNSAT}
+\label{sec:dubois}
+
+Dubois chain formulas behave like $\mathrm{LOP}_n$ but more extremely
+(Table~\ref{tab:dubois}). \CDCL\ decides every instance in under
+\duboisMaxCdclMs\,ms, learning at most \duboisMaxLearned\ clauses. \DPLL\
+decides \duboisDpllSolved\ of \duboisCount: on the smallest,
+\texttt{dubois20}, it needs about \duboisTwentyDpllSeconds\,s and
+\duboisTwentyDpllNodes\ search nodes, against \CDCL's
+\duboisTwentyCdclMs\,ms --- a ratio of over five orders of magnitude --- and
+it exceeds the budget on the rest.
+
+\input{tables/dubois}
+
+We report Dubois as an empirical result rather than a confirmed prediction,
+because we are not aware of a proof-complexity characterisation of the family.
+The behaviour is consistent with a short general-resolution refutation and a
+long tree-like one, but we have not established that, and we would rather label
+the gap than over-claim its cause.
+
+Two incidental points. First, \texttt{dubois20} is decided by \DPLL\ rather
+than timing out, which a coarser budget or a slower baseline would have
+concealed; the family's reputation as uniformly beyond \DPLL's reach is partly a
+property of the timeout rather than of the formulas. Second, the
+\texttt{dubois100} instance distributed with the DIMACS archive copy we used is
+truncated --- it declares 800 clauses and contains 598 --- and the missing
+constraints make it \emph{satisfiable}. Both solvers duly reported \textsc{sat}
+on it, with a verified model, in a family that is otherwise uniformly
+unsatisfiable. We excluded it and added a clause-count check to the parser,
+which now rejects any file whose header and body disagree. We mention it
+because the failure is silent: a truncated formula is a well-formed smaller
+formula, and the solver answers the question it was actually given.
+
+\subsection{Satisfiable families: a constant factor, not a separation}
+\label{sec:sat}
+
+On satisfiable instances neither solver constructs a refutation, so resolution
+lower bounds do not apply and the theory predicts no separation --- only
+whatever advantage \CDCL's propagation engineering and branching heuristic
+confer. Three families test this.
+
+On \texttt{flat50-115} and \texttt{uf20-91} both solvers decide every sampled
+instance, and the gap is a small constant factor: \CDCL's median propagation
+count is lower than \DPLL's by \flatFiftyPropRatio$\times$ on
+\texttt{flat50-115} and \ufTwentyPropRatio$\times$ on \texttt{uf20-91}.
+Figure~\ref{fig:satscatter} shows the per-instance picture; the points cluster
+around the diagonal rather than separating into distinct regimes, which is the
+visual signature of a constant factor. On a minority of instances \CDCL\ reaches
+a model with no conflicts at all --- \flatFiftyCdclZeroConflict\ of the
+\flatFiftyCount\ \texttt{flat50-115} instances and
+\ufTwentyCdclZeroConflict\ of the \ufTwentyCount\ \texttt{uf20-91} ones ---
+meaning VSIDS and phase saving produced an ordering good enough that it never
+had to backtrack.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.52\textwidth]{figures/sat_scatter.pdf}
+\caption{Per-instance propagation counts on the satisfiable families, both axes
+logarithmic, with the diagonal marking equality. Points scatter around the
+diagonal rather than forming separate bands: on satisfiable instances the two
+solvers are within a constant factor of each other, in contrast to the orders of
+magnitude seen on \texttt{ordering} and \texttt{dubois}.}
+\label{fig:satscatter}
+\end{figure}
+
+\texttt{SW100-8-7} is the one satisfiable family that separates the solvers
+outright: \CDCL\ decides all \swHundredCdclSolved\ sampled instances in
+milliseconds, while \DPLL\ decides \swHundredDpllSolved\ of them.
+
+It is worth being careful about why, because the obvious explanations are wrong.
+It is not that the instances are large. They have \swHundredVars\ variables and
+\swHundredClauses\ clauses, but \DPLL\ decides every \texttt{par16} instance,
+and those have \parSixteenVars\ variables and \parSixteenClauses\ clauses --- 
+more of both. Nor is it that \DPLL's rescanning propagation is too slow per
+step: its propagation rate on \texttt{SW100-8-7} is about
+\swHundredDpllPropRate\ thousand propagations per second, against roughly
+\parSixteenDpllPropRate\ thousand on \texttt{par16}, the same order of
+magnitude.
+
+What differs is the amount of search required. \DPLL\ reaches the order of a
+million decisions on each \texttt{SW100-8-7} instance without finding a model
+--- a median of \swHundredDpllMedDecisions, though the precise figure a
+timed-out run attains is a property of the machine and not of the solver ---
+while \CDCL\ finds one after a median of \swHundredCdclMedDecisions\
+decisions. Since these
+instances are satisfiable, neither solver is constructing a refutation and
+resolution lower bounds are silent; what the comparison measures is how well
+each solver's heuristic navigates to a solution. \CDCL\ has VSIDS, phase saving
+and restarts; our \DPLL\ has a static occurrence-weighted heuristic and no
+restarts at all, and on this family that is the difference between milliseconds
+and never. Restarts in particular are known to matter asymptotically, not just
+practically~\cite{li2020}.
+
+We single this family out because it is the one place where an uncontrolled
+comparison would most easily mislead, including in the direction we initially
+assumed: the natural story --- big instances, slow propagation --- is
+measurably not what happens. It also bounds the scope of the rest of our
+results. Not every gap between these two solvers is a proof-complexity effect;
+this one is a heuristic effect, and the way to tell them apart is to look at
+whether the losing solver is spending too long per node or visiting too many
+nodes.
+
+\subsection{Parity learning, and what simplification does}
+\label{sec:parity}
+
+The SATLIB \texttt{par*} instances are satisfiable
+(Section~\ref{sec:misidentification}), so they test propagation and heuristic
+quality rather than proof-system power. Both solvers decide all of them, and
+\CDCL\ is faster by a margin that grows sharply with instance size: at
+\texttt{par8} the medians are \parEightDpllMedianMs\,ms for \DPLL\ against
+\parEightCdclMedianMs\,ms for \CDCL, a factor of about seven, while at
+\texttt{par16} they are \parSixteenDpllMedianMs\,ms against
+\parSixteenCdclMedianMs\,ms, a factor of over two hundred. As on
+\texttt{SW100-8-7}, this is a search-guidance gap on satisfiable instances
+rather than a proof-system one.
+
+\input{tables/parity}
+
+One observation here was not something we set out to measure. SATLIB ships each
+parity instance in a plain and a pre-simplified (``\texttt{-c}'') encoding, giving
+\paritySimpPairs\ matched pairs at \texttt{par16} that differ only in that
+preprocessing. On every one of the \paritySimpPairs, simplification moves the
+two solvers in \emph{opposite} directions: whichever encoding is the faster for
+\DPLL\ is the slower one for \CDCL. Which solver benefits is not consistent
+--- simplification helps \DPLL\ on \paritySimpDpllHelped\ pairs and \CDCL\ on
+the other --- and at the family level the medians move the same way for both
+solvers
+(\DPLL: \parSixteenDpllPlainMs\,ms to \parSixteenDpllSimpMs\,ms;
+\CDCL: \parSixteenCdclPlainMs\,ms to \parSixteenCdclSimpMs\,ms), so the
+anti-correlation is visible only pairwise.
+
+We report this cautiously. Three pairs is far too few to establish a pattern:
+if each solver's response were an independent coin flip, all three pairs
+disagreeing would happen about one time in eight. What makes it worth recording
+is not the statistics but the mechanism it suggests and the fact that the
+comparison is possible at all. Preprocessing is usually assumed to be a
+monotone improvement, and for a rescanning baseline it plausibly is, since a
+smaller formula means cheaper propagation. For \CDCL\ it need not be: VSIDS
+scores and phase preferences are initialised from clause occurrences, so
+collapsing implication chains into fewer, longer clauses changes the signal the
+heuristics read. Testing that would require the component-level ablation we
+describe in Section~\ref{sec:discussion}, and we flag it as a question rather
+than an answer. It is the kind of effect that only becomes visible when two
+solvers are otherwise matched, which is the methodological point of the study.
+
+\subsection{Beijing: the edge of the solvers' range}
+\label{sec:beijing}
+
+The Beijing sample contains the largest instances in the study by two orders of
+magnitude. \CDCL\ decides \beijingCdclSolved\ of \beijingCount; \DPLL\ decides
+\beijingDpllSolved.
+
+\input{tables/beijing}
+
+The sample makes one point that none of the crafted families can, and it is
+worth stating plainly because it cuts against the intuition the other sections
+build. \emph{Size and difficulty are close to unrelated.} The largest instance
+here, \beijingBiggestName, has \beijingBiggestVars\ variables and
+\beijingBiggestClauses\ clauses, and \CDCL\ decides it in
+\beijingBiggestMs\,ms after \beijingBiggestConflicts\ conflicts. The hardest,
+\beijingHardestName, has \beijingHardestVars\ variables --- around one
+thirty-eighth as many --- and takes \beijingHardestMs\,ms,
+\beijingHardestConflicts\ conflicts and \beijingHardestProps\ propagations. It
+is also the one \textsc{unsat} instance in the sample.
+
+That is the same lesson as Sections~\ref{sec:pigeonhole}
+and~\ref{sec:ordering}, arriving from a different direction. What makes an
+instance hard is the structure of the reasoning it demands, not its dimensions,
+and on these instances the \textsc{sat}/\textsc{unsat} distinction predicts
+difficulty far better than variable count does.
+
+\beijingHardestName\ is the practical ceiling of this implementation and, by
+the same token, a measure of the distance still to be covered: competition
+solvers routinely decide instances several orders of magnitude harder.
+Section~\ref{sec:industrial} discusses what accounts for that distance.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{When does clause learning pay?}
+
+Collecting the results, the answer our measurements support is narrower than
+the folk version and matches the theory closely.
+
+\begin{itemize}
+\item \textbf{When general resolution is exponentially shorter than tree-like
+resolution, learning pays enormously.} On $\mathrm{LOP}_n$, where that
+separation is a theorem, the gap is the whole timeout. This is the regime
+\CDCL\ was designed for, and the correspondence of
+Section~\ref{sec:correspondence} predicts it correctly and directionally. The
+Dubois family behaves the same way, though we cite it as corroboration rather
+than confirmation, since its proof complexity is not characterised.
+
+\item \textbf{When both proof systems are exponentially hard, the outcome is
+decided by constants, and it can go either way.} Pigeonhole, Tseitin and the
+mutilated chessboard are all in this regime, and \CDCL\ loses the first and
+wins the other two. What a hardness theorem rules out is a separation; it does
+not say which solver is faster. That depends on how much clause learning
+flattens the exponent against how much each conflict costs to process. On
+Tseitin it flattens it from a base of \tseitinDpllExpBase\ to
+\tseitinCdclExpBase\ and wins comfortably; on pigeonhole it buys too little,
+and the per-conflict overhead --- which grows with the clause database ---
+turns into a widening loss.
+
+\item \textbf{On satisfiable instances, the difference is heuristic quality,
+not proof-system power.} A small constant factor on most families, and on
+\texttt{SW100-8-7} the whole timeout --- but there the cause is \CDCL's
+branching heuristic and restarts finding a model in a few hundred decisions
+where our restart-free \DPLL\ makes millions without one, rather than anything
+about resolution.
+\end{itemize}
+
+The practical reading is that ``use \CDCL'' is good default advice precisely
+because the first regime covers most real unsatisfiable instances, not because
+\CDCL\ dominates \DPLL\ pointwise. It does not.
+
+\subsection{Threats to validity}
+\label{sec:threats}
+
+\paragraph{The baseline is weaker than \CDCL\ in more than one way.} Our
+\DPLL\ rescans clauses rather than watching literals, and it has neither an
+activity-based branching heuristic nor restarts. Runtime comparisons therefore
+mix the proof-system question with a data-structure question and a heuristic
+question, and all three differences favour \CDCL.
+
+We mitigate this by reporting decision, node, propagation and conflict counts
+alongside every runtime; these are independent of the propagation data
+structure. Where the counts and the runtime agree the conclusion does not rest
+on the data structure: on $\mathrm{LOP}_n$, \DPLL's \emph{node count} grows
+exponentially however fast each node is, and on pigeonhole \CDCL\ loses on time
+while closing the search in several times fewer steps. Where they disagree we
+say which is which --- \texttt{SW100-8-7} (Section~\ref{sec:sat}) is a
+heuristic failure rather than a propagation one, and we show the measurement
+that distinguishes them.
+
+Separating the three contributions properly needs an ablation over a single
+implementation, which Section~\ref{sec:discussion} describes as the natural
+next experiment.
+
+\paragraph{No proof logging.} Our \textsc{unsat} answers are not certified. We
+verify every \textsc{sat} answer against the formula, and for every instance
+both solvers decided we confirm they agree, but a shared bug could in principle
+produce a shared wrong \textsc{unsat}. Emitting DRAT~\cite{wetzler2014} and
+checking with \texttt{drat-trim}~\cite{heule2013} would close this, and it is
+the single highest-value addition to the artifact. We flag it rather than
+claiming correctness we have not established.
+
+\paragraph{Heuristic parameters are untuned.} VSIDS decay $0.95$, Luby base
+$100$ and the LBD retention threshold $2$ follow MiniSat defaults and were not
+tuned. This matters more than it may appear: Vinyals~\cite{vinyals2020} shows
+that decision-heuristic choice alone can make the difference between polynomial
+and exponential behaviour on families with short resolution refutations, and
+Li et al.~\cite{li2020} show the same for restart policy. Our \CDCL\ results are
+therefore properly read as results about one configuration, not about \CDCL.
+
+\paragraph{No preprocessing.} Neither solver performs bounded variable
+elimination, subsumption or vivification. Section~\ref{sec:parity} gives a
+concrete reason not to assume this uniformly understates performance: on
+\texttt{par16} the available simplification makes \CDCL\ slower.
+
+\paragraph{Single machine, single configuration.} All measurements come from one
+laptop. Conclusions resting on order-of-magnitude differences are robust to
+this; the small constant factors in Section~\ref{sec:sat} are the figures most
+sensitive to it, which is why we report medians over repeated runs and give
+propagation counts alongside.
+
+\paragraph{Counts from timed-out runs are not measurements.} Where a run
+exhausts its budget we report the search statistics it had accumulated,
+because they are informative about how the search was going. They are not
+reproducible quantities: how far a search gets in
+\timeoutSeconds\ seconds depends on the
+machine and its load, so unlike the counts from completed runs they are not a
+property of the source. Our reproducibility check
+(Section~\ref{sec:method}) excludes them for exactly this reason, and no
+conclusion in this paper rests on their precise value --- only on their order
+of magnitude, as in Section~\ref{sec:sat}.
+
+\paragraph{Benchmark selection.} The families were chosen to probe theoretical
+predictions, not to represent practical SAT workloads. Industrial verification
+instances --- large, structured, and often easy for a preprocessed solver ---
+are represented only by the Beijing sample. We make no claim about how the
+three-way classification transfers to them.
+
+\subsection{What would close the gap to industrial scale}
+\label{sec:industrial}
+
+The distance between this \CDCL\ kernel and CaDiCaL~\cite{cadical2024} or
+Kissat~\cite{biere2020} is attributable mainly to four absent components:
+preprocessing and inprocessing (bounded variable
+elimination~\cite{een2005}, subsumption, vivification, blocked clause
+elimination), adaptive restart policies rather than a fixed Luby
+schedule~\cite{audemard2009}, chronological backtracking and other modern
+refinements, and parallelism. The architecture here --- watched literals, 1-UIP
+learning, VSIDS, restarts, LBD-based reduction --- is the right foundation, and
+the inprocessing layer is the largest single omission.
+
+\subsection{Future work}
+
+The natural continuation, and the experiment this study most wants, is a
+component-level ablation. Because both solvers live in one code base, learning,
+watched literals, VSIDS, restarts and clause deletion can each be toggled
+independently, giving a $2^5$ grid over a single implementation. That would turn
+the pigeonhole result from an observation about two solvers into a measurement
+of which component's overhead dominates and at what instance size the crossover
+occurs --- a question our design can answer and our current measurements only
+raise. Adding DRAT logging would make the \textsc{unsat} results certified, and
+generating $\mathrm{LOP}_n$ at larger $n$ together with other families of known
+proof complexity, as CNFgen~\cite{lauria2017} supports, would let the
+classification be tested rather than illustrated.
+
+\section{Conclusion}
+
+We compared a classical \DPLL\ solver and a \CDCL\ solver built from a shared
+code base on \numInstances\ instances from eleven benchmark families, chosen to
+span the regions of the proof-complexity landscape where theory makes different
+predictions. The results separate into three regimes. Where general resolution
+admits exponentially shorter refutations than tree-like resolution ---
+$\mathrm{LOP}_n$, and Dubois empirically --- clause learning wins by the whole
+timeout, as the \DPLL/tree-like and \CDCL/general correspondences predict. On
+satisfiable instances, where neither solver builds a refutation, the gap is a
+small constant factor on most families, and where it is large it is
+attributable to \CDCL's branching heuristic and restarts rather than to
+anything about resolution. And where both proof systems are exponentially
+hard, the outcome is settled by constants rather than by the theorem: on
+pigeonhole clause learning is a net cost whose relative size grows with the
+instance, with \CDCL\ closing the search in several times fewer steps and still
+taking longer; on Tseitin formulas and the mutilated chessboard, equally hard
+for general resolution, \CDCL\ wins comfortably. Both solvers fit exponentials
+on all three. What differs is the base and the per-step price.
+
+None of these facts is individually new. What the matched-implementation design
+contributes is the ability to attribute them. Parser, clause representation,
+instrumentation, compiler flags and timeout are shared; the three differences
+that remain --- inference rule, propagation data structure, and branching and
+restart policy --- cannot be removed without changing what is being compared,
+so we report data-structure-independent step counts alongside every runtime and
+say in each case which difference a result rests on. We also report the
+measurement scaffolding that we think any such comparison needs and that our
+own earlier work on this code base lacked: timeouts enforced inside the solver
+and kept distinct from \textsc{unsat}; medians over repeated runs at microsecond
+resolution; every reported model machine-verified; \xvRuns\ cross-validation
+runs over complete families, with \xvDisagreements\ disagreements; a
+reproducibility check confirming that \reproRows\ recorded rows re-derive
+exactly; and a behavioural equivalence check showing that our optimisations
+left both solvers' search statistics bit-identical across \equivCases\ cases.
+
+Finally, the exercise was a reminder that benchmark provenance is part of
+experimental method, and that its failures are quiet. A family we had taken for
+the tree-like/general separator --- SATLIB's \texttt{par*} --- is satisfiable
+and cannot exhibit the separation at all, so the formulas that do exhibit it had
+to be generated. A second file, \texttt{dubois100.cnf}, is truncated, and the
+truncation turns an unsatisfiable instance into a satisfiable one that both
+solvers then answer correctly and misleadingly. Neither error announces itself:
+in both cases the solvers return plausible numbers for a question other than the
+one intended. Reading the comment header of a benchmark file, and checking that
+its body matches it, are cheap defences against an expensive mistake.
+
+\section*{Artifact}
+
+The solvers, the benchmark harness, the $\mathrm{LOP}_n$ generator, the
+behavioural-equivalence test, the reproducibility check, the measurement CSV and
+the script that generates every table, figure and in-text number in this paper
+are available at \ARTIFACTURL. No quantitative claim in this paper is
+transcribed by hand; \texttt{make paper} regenerates all of them from the CSV
+and typesets the result.
+
+\section*{Acknowledgements}
+
+This work began as an undergraduate final-year project at Royal Holloway,
+University of London, supervised by Stephen Piddock, whose guidance shaped the
+proof-complexity framing.
+
+\begin{thebibliography}{99}
+
+\bibitem{alekhnovich2004}
+Alekhnovich, M. (2004)
+`Mutilated chessboard problem is exponentially hard for resolution',
+\emph{Theoretical Computer Science}, 310(1--3), pp.~513--525.
+\doi{10.1016/S0304-3975(03)00395-5}
+
+\bibitem{atserias2003}
+Atserias, A. and Dalmau, V. (2003)
+`A combinatorial characterization of resolution width',
+in \emph{Proc. 18th IEEE Conference on Computational Complexity (CCC)},
+pp.~239--247. \doi{10.1109/CCC.2003.1214422}
+
+\bibitem{atserias2020}
+Atserias, A. and M\"uller, M. (2020)
+`Automating resolution is NP-hard',
+\emph{Journal of the ACM}, 67(5), article 31. \doi{10.1145/3409472}
+
+\bibitem{audemard2009}
+Audemard, G. and Simon, L. (2009)
+`Predicting learnt clauses quality in modern SAT solvers',
+in \emph{Proc. 21st International Joint Conference on Artificial Intelligence
+(IJCAI)}, pp.~399--404.
+
+\bibitem{beame1998}
+Beame, P., Karp, R., Pitassi, T. and Saks, M. (1998)
+`On the complexity of unsatisfiability proofs for random $k$-CNF formulas',
+in \emph{Proc. 30th ACM Symposium on Theory of Computing (STOC)},
+pp.~561--571. \doi{10.1145/276698.276870}
+
+\bibitem{bensasson2001}
+Ben-Sasson, E. and Wigderson, A. (2001)
+`Short proofs are narrow---resolution made simple',
+\emph{Journal of the ACM}, 48(2), pp.~149--169. \doi{10.1145/375827.375835}
+
+\bibitem{biere2020}
+Biere, A., Fazekas, K., Fleury, M. and Heisinger, M. (2020)
+`CaDiCaL, Kissat, Paracooba, Plingeling and Treengeling entering the SAT
+Competition 2020', in \emph{Proc. SAT Competition 2020: Solver and Benchmark
+Descriptions}, Department of Computer Science Report Series B-2020-1,
+University of Helsinki, pp.~51--53.
+
+\bibitem{handbook2009}
+Biere, A., Heule, M., van Maaren, H. and Walsh, T. (eds.) (2009)
+\emph{Handbook of Satisfiability}. Amsterdam: IOS Press.
+
+\bibitem{cadical2024}
+Biere, A., Faller, T., Fazekas, K., Fleury, M., Froleyks, N. and Pollitt, F.
+(2024) `CaDiCaL 2.0', in \emph{Computer Aided Verification (CAV 2024)},
+Lecture Notes in Computer Science, vol.~14681. Cham: Springer, pp.~133--152.
+\doi{10.1007/978-3-031-65627-9_7}
+
+\bibitem{bonet2001}
+Bonet, M.L. and Galesi, N. (2001)
+`Optimality of size-width tradeoffs for resolution',
+\emph{Computational Complexity}, 10(4), pp.~261--276.
+\doi{10.1007/s000370100000}
+
+\bibitem{cook1971}
+Cook, S.A. (1971)
+`The complexity of theorem-proving procedures',
+in \emph{Proc. 3rd ACM Symposium on Theory of Computing (STOC)},
+pp.~151--158. \doi{10.1145/800157.805047}
+
+\bibitem{cook1979}
+Cook, S.A. and Reckhow, R.A. (1979)
+`The relative efficiency of propositional proof systems',
+\emph{Journal of Symbolic Logic}, 44(1), pp.~36--50. \doi{10.2307/2273702}
+
+\bibitem{davis1960}
+Davis, M. and Putnam, H. (1960)
+`A computing procedure for quantification theory',
+\emph{Journal of the ACM}, 7(3), pp.~201--215. \doi{10.1145/321033.321034}
+
+\bibitem{davis1962}
+Davis, M., Logemann, G. and Loveland, D. (1962)
+`A machine program for theorem proving',
+\emph{Communications of the ACM}, 5(7), pp.~394--397.
+\doi{10.1145/368273.368557}
+
+\bibitem{dimacs1993}
+DIMACS (1993) \emph{Satisfiability Suggested Format}.
+DIMACS Challenge documentation.
+Available at: \url{http://www.satlib.org/Benchmarks/SAT/satformat.ps}.
+
+\bibitem{een2004}
+E\'en, N. and S\"orensson, N. (2004)
+`An extensible SAT-solver',
+in \emph{Theory and Applications of Satisfiability Testing (SAT 2003)},
+Lecture Notes in Computer Science, vol.~2919. Berlin: Springer, pp.~502--518.
+\doi{10.1007/978-3-540-24605-3_37}
+
+\bibitem{een2005}
+E\'en, N. and Biere, A. (2005)
+`Effective preprocessing in SAT through variable and clause elimination',
+in \emph{Theory and Applications of Satisfiability Testing (SAT 2005)},
+Lecture Notes in Computer Science, vol.~3569. Berlin: Springer, pp.~61--75.
+\doi{10.1007/11499107_5}
+
+\bibitem{elffers2018}
+Elffers, J., Gir\'aldez-Cru, J., Nordstr\"om, J. and Vinyals, M. (2018)
+`Using combinatorial benchmarks to probe the reasoning power of pseudo-Boolean
+solvers', in \emph{Theory and Applications of Satisfiability Testing
+(SAT 2018)}, Lecture Notes in Computer Science, vol.~10929. Cham: Springer,
+pp.~75--93. \doi{10.1007/978-3-319-94144-8_5}
+
+\bibitem{esteban2001}
+Esteban, J.L. and Tor\'an, J. (2001)
+`Space bounds for resolution',
+\emph{Information and Computation}, 171(1), pp.~84--97.
+\doi{10.1006/inco.2001.3055}
+
+\bibitem{goos2020}
+G\"o\"os, M., Koroth, S., Mertz, I. and Pitassi, T. (2020)
+`Automating cutting planes is NP-hard',
+in \emph{Proc. 52nd ACM Symposium on Theory of Computing (STOC)},
+pp.~68--77. \doi{10.1145/3357713.3384248}
+
+\bibitem{haken1985}
+Haken, A. (1985)
+`The intractability of resolution',
+\emph{Theoretical Computer Science}, 39(2--3), pp.~297--308.
+\doi{10.1016/0304-3975(85)90144-6}
+
+\bibitem{heule2013}
+Heule, M.J.H., Hunt, W.A., Jr. and Wetzler, N. (2013)
+`Trimming while checking clausal proofs',
+in \emph{Formal Methods in Computer-Aided Design (FMCAD)}. IEEE,
+pp.~181--188.
+
+\bibitem{hoos2000}
+Hoos, H.H. and St\"utzle, T. (2000)
+\emph{SATLIB: An Online Resource for Research on SAT}.
+Available at: \url{http://www.satlib.org}.
+
+\bibitem{karp1972}
+Karp, R.M. (1972)
+`Reducibility among combinatorial problems',
+in Miller, R.E. and Thatcher, J.W. (eds.)
+\emph{Complexity of Computer Computations}. New York: Plenum Press,
+pp.~85--103.
+
+\bibitem{lauria2017}
+Lauria, M., Elffers, J., Nordstr\"om, J. and Vinyals, M. (2017)
+`CNFgen: a generator of crafted benchmarks',
+in \emph{Theory and Applications of Satisfiability Testing (SAT 2017)},
+Lecture Notes in Computer Science, vol.~10491. Cham: Springer, pp.~464--473.
+\doi{10.1007/978-3-319-66263-3_30}
+
+\bibitem{li2020}
+Li, C., Fleming, N., Vinyals, M., Pitassi, T. and Ganesh, V. (2020)
+`Towards a complexity-theoretic understanding of restarts in SAT solvers',
+in \emph{Theory and Applications of Satisfiability Testing (SAT 2020)},
+Lecture Notes in Computer Science, vol.~12178. Cham: Springer, pp.~233--249.
+\doi{10.1007/978-3-030-51825-7_17}
+
+\bibitem{luby1993}
+Luby, M., Sinclair, A. and Zuckerman, D. (1993)
+`Optimal speedup of Las Vegas algorithms',
+\emph{Information Processing Letters}, 47(4), pp.~173--180.
+\doi{10.1016/0020-0190(93)90029-9}
+
+\bibitem{marques1999}
+Marques-Silva, J.P. and Sakallah, K.A. (1999)
+`GRASP: a search algorithm for propositional satisfiability',
+\emph{IEEE Transactions on Computers}, 48(5), pp.~506--521.
+\doi{10.1109/12.769433}
+
+\bibitem{moskewicz2001}
+Moskewicz, M.W., Madigan, C.F., Zhao, Y., Zhang, L. and Malik, S. (2001)
+`Chaff: engineering an efficient SAT solver',
+in \emph{Proc. 38th Design Automation Conference (DAC)}, pp.~530--535.
+\doi{10.1145/378239.379017}
+
+\bibitem{mytkowicz2009}
+Mytkowicz, T., Diwan, A., Hauswirth, M. and Sweeney, P.F. (2009)
+`Producing wrong data without doing anything obviously wrong!',
+in \emph{Proc. 14th International Conference on Architectural Support for
+Programming Languages and Operating Systems (ASPLOS)}, pp.~265--276.
+\doi{10.1145/1508244.1508275}
+
+\bibitem{nordstrom2013}
+Nordstr\"om, J. (2013)
+`Towards an optimal separation of space and length in resolution',
+\emph{Theory of Computing}, 9(1), pp.~471--557.
+\doi{10.4086/toc.2013.v009a014}
+
+\bibitem{pipatsrisawat2011}
+Pipatsrisawat, K. and Darwiche, A. (2011)
+`On the power of clause-learning SAT solvers as resolution engines',
+\emph{Artificial Intelligence}, 175(2), pp.~512--525.
+\doi{10.1016/j.artint.2010.10.002}
+
+\bibitem{robinson1965}
+Robinson, J.A. (1965)
+`A machine-oriented logic based on the resolution principle',
+\emph{Journal of the ACM}, 12(1), pp.~23--41. \doi{10.1145/321250.321253}
+
+\bibitem{samar2026}
+Samar, S., Vinyals, M. and Ganesh, V. (2026)
+`An exponential separation between deterministic CDCL and DPLL solvers',
+in \emph{Proc. 29th International Conference on Theory and Applications of
+Satisfiability Testing (SAT 2026)}, LIPIcs vol.~377, article 30.
+\doi{10.4230/LIPIcs.SAT.2026.30}
+
+\bibitem{stalmarck1996}
+St\aa lmarck, G. (1996)
+`Short resolution proofs for a sequence of tricky formulas',
+\emph{Acta Informatica}, 33(3), pp.~277--280. \doi{10.1007/s002360050044}
+
+\bibitem{tseitin1968}
+Tseitin, G.S. (1968)
+`On the complexity of derivation in propositional calculus',
+in Slisenko, A.O. (ed.) \emph{Studies in Constructive Mathematics and
+Mathematical Logic, Part II}. New York: Consultants Bureau, pp.~115--125.
+
+\bibitem{urquhart1987}
+Urquhart, A. (1987)
+`Hard examples for resolution',
+\emph{Journal of the ACM}, 34(1), pp.~209--219. \doi{10.1145/7531.8928}
+
+\bibitem{vinyals2020}
+Vinyals, M. (2020)
+`Hard examples for common variable decision heuristics',
+in \emph{Proc. 34th AAAI Conference on Artificial Intelligence (AAAI)},
+34(02), pp.~1652--1659. \doi{10.1609/aaai.v34i02.5527}
+
+\bibitem{wetzler2014}
+Wetzler, N., Heule, M.J.H. and Hunt, W.A., Jr. (2014)
+`DRAT-trim: efficient checking and trimming using expressive clausal proofs',
+in \emph{Theory and Applications of Satisfiability Testing (SAT 2014)},
+Lecture Notes in Computer Science, vol.~8561. Cham: Springer, pp.~422--429.
+\doi{10.1007/978-3-319-09284-3_31}
+
+\end{thebibliography}
+
+\end{document}

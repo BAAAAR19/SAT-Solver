@@ -1,0 +1,93 @@
+{
+  "totals": {
+    "checked": 4658,
+    "verified": 4414,
+    "undecided": 173,
+    "agreements": 2167,
+    "rejected": 2
+  },
+  "families": {
+    "uf20-91": {
+      "instances": 1000,
+      "verified": 2000,
+      "undecided": 0,
+      "disagreements": 0,
+      "unexpected": 0,
+      "errors": 0,
+      "rejected": 0
+    },
+    "flat50-115": {
+      "instances": 999,
+      "verified": 1998,
+      "undecided": 0,
+      "disagreements": 0,
+      "unexpected": 0,
+      "errors": 0,
+      "rejected": 0
+    },
+    "flat30-60": {
+      "instances": 100,
+      "verified": 200,
+      "undecided": 0,
+      "disagreements": 0,
+      "unexpected": 0,
+      "errors": 0,
+      "rejected": 0
+    },
+    "pigeonhole": {
+      "instances": 5,
+      "verified": 0,
+      "undecided": 3,
+      "disagreements": 0,
+      "unexpected": 0,
+      "errors": 0,
+      "rejected": 0
+    },
+    "ordering": {
+      "instances": 11,
+      "verified": 0,
+      "undecided": 6,
+      "disagreements": 0,
+      "unexpected": 0,
+      "errors": 0,
+      "rejected": 0
+    },
+    "dubois": {
+      "instances": 13,
+      "verified": 0,
+      "undecided": 12,
+      "disagreements": 0,
+      "unexpected": 0,
+      "errors": 0,
+      "rejected": 2
+    },
+    "aim": {
+      "instances": 72,
+      "verified": 82,
+      "undecided": 26,
+      "disagreements": 0,
+      "unexpected": 0,
+      "errors": 0,
+      "rejected": 0
+    },
+    "parity": {
+      "instances": 30,
+      "verified": 34,
+      "undecided": 26,
+      "disagreements": 0,
+      "unexpected": 0,
+      "errors": 0,
+      "rejected": 0
+    },
+    "sw100-8-7": {
+      "instances": 100,
+      "verified": 100,
+      "undecided": 100,
+      "disagreements": 0,
+      "unexpected": 0,
+      "errors": 0,
+      "rejected": 0
+    }
+  },
+  "problems": []
+}

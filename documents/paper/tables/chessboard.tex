@@ -1,0 +1,21 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Mutilated chessboard on an $n \times n$ board with two opposite corners removed. The obstruction is a counting argument on a two-colouring, which resolution cannot state compactly~\cite{alekhnovich2004}.}
+\label{tab:chessboard}
+\begin{tabular}{@{}rrr rr rr r@{}}
+\toprule
+& & & \multicolumn{2}{c}{\DPLL} & \multicolumn{2}{c}{\CDCL} & \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+$n$ & vars & clauses & ms & nodes & ms & conflicts
+& $\frac{\text{\DPLL}}{\text{\CDCL}}$ \\
+\midrule
+4 & 20 & 56 & 0.016 & 11 & 0.014 & 6 & 1.1 \\
+6 & 56 & 172 & 2.7 & 743 & 0.089 & 38 & 30.3 \\
+8 & 108 & 344 & 3\,671 & 578\,313 & 3.0 & 763 & 1236.5 \\
+10 & 176 & 572 & \textsc{to} & 24\,637\,440 & 72.5 & 9\,211 & $>$4136.0 \\
+12 & 260 & 856 & \textsc{to} & 15\,506\,432 & 1\,391 & 60\,020 & $>$215.7 \\
+14 & 360 & 1196 & \textsc{to} & 10\,847\,232 & 65\,174 & 485\,111 & $>$4.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
