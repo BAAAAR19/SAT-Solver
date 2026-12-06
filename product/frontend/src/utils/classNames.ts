@@ -1,0 +1,4 @@
+// Join conditional class names without leaving empty entries behind.
+export function cn(...values: Array<string | false | null | undefined>) {
+  return values.filter(Boolean).join(' ');
+}

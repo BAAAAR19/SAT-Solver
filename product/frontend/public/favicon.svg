@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A binary search tree: one decision branching into two, the shape both
+       solvers trace. The right branch is cut, as a conflict closes a subtree. -->
+  <rect width="32" height="32" rx="6" fill="#16202E"/>
+  <g stroke="#FBFCFD" stroke-width="2.1" stroke-linecap="round" fill="none">
+    <path d="M16 7 L9 16"/>
+    <path d="M16 7 L23 16"/>
+    <path d="M9 16 L6 24"/>
+    <path d="M9 16 L12 24"/>
+  </g>
+  <circle cx="16" cy="7" r="2.6" fill="#2B5CE0"/>
+  <g stroke="#C2410C" stroke-width="2.1" stroke-linecap="round">
+    <path d="M21 21 L25 25"/>
+    <path d="M25 21 L21 25"/>
+  </g>
+</svg>

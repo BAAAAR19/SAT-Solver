@@ -1,0 +1,806 @@
+@import './theme.css';
+
+/* ===========================================================================
+   Shell
+   ======================================================================== */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.shell-container {
+  width: var(--shell-width);
+  margin-inline: auto;
+}
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--rule);
+}
+
+.site-header__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  min-height: 56px;
+}
+
+.brand-mark {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: -0.01em;
+}
+
+.brand-mark__badge {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--dpll);
+}
+
+.brand-mark > span:not(.brand-mark__badge) {
+  display: grid;
+  line-height: 1.25;
+}
+
+.brand-mark strong {
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.brand-mark small {
+  font-family: var(--sans);
+  font-weight: 400;
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+}
+
+.site-header nav {
+  display: flex;
+  gap: var(--s1);
+}
+
+.site-header nav a {
+  padding: var(--s1) var(--s3);
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  transition: color var(--transition), background var(--transition);
+}
+
+.site-header nav a:hover { color: var(--ink); background: var(--paper-sunk); }
+
+/* The active page is marked by a rule beneath it, not a filled pill: it reads
+   as a position in a set rather than as a button. */
+.site-header nav a[aria-current],
+.site-header nav a.active {
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--dpll);
+  border-radius: 0;
+}
+
+.menu-toggle {
+  display: none;
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  padding: var(--s1) var(--s3);
+  cursor: pointer;
+}
+
+.app-main { flex: 1; padding-block: var(--s6) var(--s8); }
+
+.site-footer {
+  border-top: 1px solid var(--rule);
+  background: var(--paper-sunk);
+  padding-block: var(--s5);
+  font-size: 0.82rem;
+  color: var(--ink-faint);
+}
+
+.site-footer__content {
+  display: grid;
+  gap: var(--s5);
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.site-footer strong {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: var(--s1);
+}
+
+.site-footer p { margin: 0; }
+
+/* ===========================================================================
+   Page scaffolding
+   ======================================================================== */
+
+.page { display: grid; gap: var(--s6); }
+
+.page-header { display: grid; gap: var(--s3); max-width: 64ch; }
+
+/* Only the home page's hero carries display-sized type. A working page's
+   heading labels the tool; it should not shout over the tool itself. */
+.page-header h1 {
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  letter-spacing: -0.01em;
+}
+
+.page-header p { font-size: 0.9rem; color: var(--ink-soft); }
+
+/* Sentence case, no tracking-out: a quiet label, not a banner. */
+.eyebrow {
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--dpll);
+}
+
+.section-copy { display: grid; gap: var(--s1); }
+.section-copy p { font-size: 0.875rem; color: var(--ink-soft); }
+
+.muted-copy { color: var(--ink-faint); font-size: 0.875rem; }
+
+.content-section { display: grid; gap: var(--s4); }
+
+.content-section--split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.text-link {
+  color: var(--dpll);
+  font-weight: 500;
+  border-bottom: 1px solid color-mix(in srgb, var(--dpll) 35%, transparent);
+}
+
+.text-link:hover { border-bottom-color: var(--dpll); }
+
+/* ===========================================================================
+   Hero
+   ======================================================================== */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--s7);
+  align-items: start;
+  padding-bottom: var(--s6);
+  border-bottom: 1px solid var(--rule);
+}
+
+.hero__copy { display: grid; gap: var(--s4); }
+
+.hero__lede {
+  font-size: 1rem;
+  color: var(--ink-soft);
+  max-width: 54ch;
+}
+
+.hero__actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+
+.hero__card {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  padding: var(--s5);
+  display: grid;
+  gap: var(--s3);
+}
+
+/* ===========================================================================
+   Panels (formerly cards): flat, hairline-bounded, no shadow
+   ======================================================================== */
+
+.card,
+.filter-card,
+.chart-panel,
+.validation-summary {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+}
+
+.card { display: grid; align-content: start; }
+
+.card__header {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s4) var(--s5);
+  border-bottom: 1px solid var(--rule);
+}
+
+.card__title { font-size: 0.95rem; }
+
+.card__description { font-size: 0.85rem; color: var(--ink-soft); }
+
+.card__body { padding: var(--s5); display: grid; gap: var(--s4); }
+
+.card__footer {
+  padding: var(--s3) var(--s5);
+  border-top: 1px solid var(--rule);
+  background: var(--paper-sunk);
+}
+
+.card-grid {
+  display: grid;
+  gap: var(--s4);
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.feature-list { display: grid; gap: var(--s2); margin: 0; padding-left: 1.1rem; }
+.feature-list li { font-size: 0.875rem; color: var(--ink-soft); }
+
+/* ===========================================================================
+   Controls
+   ======================================================================== */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  padding: var(--s2) var(--s4);
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.button--md { padding: 10px var(--s5); }
+
+.button--primary { background: var(--dpll); color: #fff; }
+.button--primary:hover:not(:disabled) { background: var(--primary-strong); }
+
+.button--secondary {
+  background: var(--panel);
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+.button--secondary:hover:not(:disabled) { background: var(--paper-sunk); }
+
+.button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.button__spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.toolbar--compact { gap: var(--s1); }
+
+.field { display: grid; gap: var(--s1); }
+
+.field__label {
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.field select,
+.field input,
+.field textarea {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  padding: var(--s2) var(--s3);
+  font-size: 0.875rem;
+  transition: border-color var(--transition);
+}
+
+.field select:hover,
+.field input:hover,
+.field textarea:hover { border-color: var(--ink-faint); }
+
+.field textarea {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  line-height: 1.7;
+  min-height: 230px;
+  resize: vertical;
+  tab-size: 2;
+}
+
+.field > span:last-child:not(.field__label) {
+  font-size: 0.78rem;
+  color: var(--ink-faint);
+}
+
+.filter-card { padding: var(--s5); display: grid; gap: var(--s4); }
+
+.filter-grid {
+  display: grid;
+  gap: var(--s4);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.filter-grid--wide { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+.sample-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
+
+/* ===========================================================================
+   Metrics and the magnitude bar
+   ======================================================================== */
+
+.stats-grid {
+  display: grid;
+  gap: var(--s3);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.metric-card {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  padding: var(--s4);
+  display: grid;
+  gap: var(--s1);
+  align-content: start;
+}
+
+.metric-card__label {
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-faint);
+}
+
+.metric-card__value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.metric-card__description { font-size: 0.78rem; color: var(--ink-faint); }
+
+/* The one bold device in the interface. Width is proportional to log10 of the
+   value, so an order of magnitude is a fixed distance and exponential growth
+   is visible as even steps. Decorative only if applied to small numbers, so it
+   is rendered only above a threshold. */
+.magnitude {
+  display: block;
+  height: 3px;
+  margin-top: var(--s1);
+  background: var(--paper-sunk);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.magnitude__fill {
+  display: block;
+  height: 100%;
+  background: var(--ink-faint);
+  border-radius: 2px;
+}
+
+.magnitude--dpll .magnitude__fill { background: var(--dpll); }
+.magnitude--cdcl .magnitude__fill { background: var(--cdcl); }
+
+/* ===========================================================================
+   Verdicts
+   ======================================================================== */
+
+.result-banner {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+  padding: var(--s5);
+  border: 1px solid var(--rule);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.result-banner__eyebrow {
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-faint);
+}
+
+.result-banner strong {
+  font-family: var(--mono);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.result-banner--sat { border-left-color: var(--sat); background: var(--sat-wash); }
+.result-banner--sat strong { color: var(--sat); }
+
+.result-banner--unsat { border-left-color: var(--unsat); background: var(--unsat-wash); }
+.result-banner--unsat strong { color: var(--unsat); }
+
+.result-banner--timeout,
+.result-banner--conflict_limit,
+.result-banner--unknown {
+  border-left-color: var(--open);
+  background: var(--open-wash);
+}
+.result-banner--timeout strong,
+.result-banner--conflict_limit strong,
+.result-banner--unknown strong { color: var(--open); }
+
+.result-banner__badge {
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 3px var(--s2);
+  border-radius: var(--radius-sm);
+}
+
+.result-banner__badge--ok { background: var(--sat-wash); color: var(--sat); }
+.result-banner__badge--warn { background: var(--open-wash); color: var(--open); }
+
+.result-pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px var(--s2);
+  border-radius: var(--radius-sm);
+}
+
+.result-pill--sat { background: var(--sat-wash); color: var(--sat); }
+.result-pill--unsat { background: var(--unsat-wash); color: var(--unsat); }
+.result-pill--timeout,
+.result-pill--conflict_limit,
+.result-pill--unknown { background: var(--open-wash); color: var(--open); }
+
+.model-flag { font-size: 0.76rem; font-weight: 500; white-space: nowrap; }
+.model-flag--ok { color: var(--sat); }
+.model-flag--warn { color: var(--open); }
+.model-flag--none { color: var(--ink-faint); }
+
+/* ===========================================================================
+   Solver page
+   ======================================================================== */
+
+.solver-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+
+.solver-form { display: grid; gap: var(--s4); }
+.solver-side { display: grid; gap: var(--s4); }
+.solver-result { display: grid; gap: var(--s4); }
+
+/* Label/value rows, not a stats grid: these are properties of the input the
+   user just typed, read top to bottom while checking their own formula. */
+.validation-summary {
+  padding: var(--s2) var(--s4);
+  display: grid;
+}
+
+.validation-summary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.validation-summary > div:last-child { border-bottom: none; }
+
+.validation-summary > div > span {
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.validation-summary > div > strong {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.assignment-panel { display: grid; gap: var(--s3); }
+
+.assignment-panel--unsat,
+.assignment-panel--timeout {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  padding: var(--s4);
+  background: var(--paper-sunk);
+}
+
+.assignment-grid {
+  display: grid;
+  gap: var(--s2);
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.assignment-chip {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  padding: var(--s2);
+  display: grid;
+  gap: 2px;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.assignment-chip--true { background: var(--sat-wash); border-color: color-mix(in srgb, var(--sat) 25%, transparent); }
+.assignment-chip--false { background: var(--paper-sunk); }
+
+.assignment-chip span:first-child { color: var(--ink-faint); }
+.assignment-chip strong { font-weight: 600; }
+.assignment-chip--true strong { color: var(--sat); }
+
+.assignment-empty { color: var(--ink-faint); font-size: 0.85rem; }
+
+.error-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: var(--s1);
+  font-size: 0.85rem;
+  color: var(--unsat);
+}
+
+/* ===========================================================================
+   Tables
+   ======================================================================== */
+
+.table-wrap {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  overflow: auto;
+  max-height: 560px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.82rem;
+}
+
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper-sunk);
+  border-bottom: 1px solid var(--rule-strong);
+  padding: var(--s2) var(--s3);
+  text-align: left;
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.data-table tbody td {
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+
+.data-table tbody tr:last-child td { border-bottom: none; }
+.data-table tbody tr:hover td { background: var(--paper-sunk); }
+
+/* A cell carrying a magnitude bar stacks the number above it, both flush
+   right, so the bar reads as a scale beneath its own value rather than
+   colliding with the next column. */
+.data-table td .magnitude {
+  width: 72px;
+  margin-left: auto;
+  margin-top: 3px;
+}
+
+/* Counts right-align so magnitudes line up; names stay left. */
+.data-table td:nth-child(n + 3) { text-align: right; }
+.data-table th:nth-child(n + 3) { text-align: right; }
+.data-table td:nth-child(1),
+.data-table td:nth-child(2) { font-family: var(--sans); }
+.data-table td:nth-last-child(-n + 2),
+.data-table th:nth-last-child(-n + 2) { text-align: left; }
+
+/* ===========================================================================
+   Charts and state
+   ======================================================================== */
+
+.dashboard-charts {
+  display: grid;
+  gap: var(--s4);
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.chart-panel { padding: var(--s5); display: grid; gap: var(--s4); }
+
+.status-state {
+  display: grid;
+  gap: var(--s3);
+  justify-items: start;
+  padding: var(--s7) var(--s5);
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.status-state__icon { font-size: 1.2rem; color: var(--ink-faint); }
+.status-state__content { display: grid; gap: var(--s1); }
+.status-state__content p { font-size: 0.875rem; color: var(--ink-soft); }
+.status-state__action { margin-top: var(--s1); }
+
+.route-fallback {
+  padding: var(--s8) 0;
+  text-align: center;
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+/* ===========================================================================
+   Responsive
+   ======================================================================== */
+
+@media (max-width: 960px) {
+  :root { --shell-width: min(1200px, calc(100vw - 32px)); }
+
+  .hero,
+  .solver-layout,
+  .dashboard-charts,
+  .content-section--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero { gap: var(--s5); }
+}
+
+@media (max-width: 640px) {
+  :root { --shell-width: calc(100vw - 32px); }
+
+  body { font-size: 14px; }
+
+  .site-header__inner { flex-wrap: wrap; min-height: 0; padding-block: var(--s2); }
+  .site-header nav { width: 100%; overflow-x: auto; }
+  .site-header nav a { white-space: nowrap; }
+
+  .app-main { padding-block: var(--s5) var(--s7); }
+  .card__body, .filter-card, .chart-panel, .validation-summary { padding: var(--s4); }
+  .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .metric-card__value { font-size: 1.25rem; }
+  .table-wrap { max-height: 420px; }
+}
+
+/* ===========================================================================
+   Verdict board (home page hero)
+
+   Two measured cases side by side. The point is the contrast between them, so
+   they share a scale and sit in one frame rather than in separate cards.
+   ======================================================================== */
+
+.verdict-board {
+  display: grid;
+  gap: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.verdict-board__case {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s5);
+}
+
+.verdict-board__case + .verdict-board__case {
+  border-top: 1px solid var(--rule);
+}
+
+.verdict-board__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.verdict-board__family {
+  font-family: var(--mono);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.verdict-board__caption {
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+}
+
+.verdict-board__regime {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  padding-bottom: var(--s1);
+}
+
+.verdict-board__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+}
+
+.verdict-board__table th,
+.verdict-board__table td {
+  padding: 5px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.solver-tag {
+  font-weight: 600;
+  width: 4.5rem;
+}
+
+.solver-tag--dpll { color: var(--dpll); }
+.solver-tag--cdcl { color: var(--cdcl); }
+
+.verdict-board__verdict { width: 7rem; font-weight: 500; }
+.verdict-board__verdict.is-unsat { color: var(--unsat); }
+.verdict-board__verdict.is-open { color: var(--open); }
+
+.verdict-board__time { width: 6.5rem; text-align: right; padding-right: var(--s4); }
+
+.verdict-board__scale { width: 40%; }
+.verdict-board__scale .magnitude { margin-top: 0; }
+
+.verdict-board__note {
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  padding-top: var(--s1);
+  max-width: 46ch;
+}
+
+/* Inline code in prose. */
+code {
+  font-size: 0.86em;
+  background: var(--paper-sunk);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  padding: 1px 4px;
+}
+
+@media (max-width: 640px) {
+  .verdict-board__case { padding: var(--s4); }
+  .verdict-board__time { width: auto; padding-right: var(--s2); }
+  .verdict-board__scale { display: none; }
+}

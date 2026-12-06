@@ -1,0 +1,187 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+/* ---------------------------------------------------------------------------
+   Design tokens.
+
+   The palette is built from the three-valued logic the solver actually
+   implements -- true, false, undefined -- on a cool technical ground. Verdict
+   colours are reserved: --sat, --unsat and --open mean SAT, UNSAT and "no
+   verdict reached", and are never reused for decoration. The two solver
+   colours match the figures in the accompanying paper, so a reader moving
+   between the two sees the same solver in the same colour.
+
+   Numbers in this interface span nine orders of magnitude -- 9 decisions on one
+   instance, 109,051,903 on another. Two things follow: every numeral is set in
+   a monospaced face with tabular figures so columns of counts line up and can
+   be compared by length, and large counts carry a magnitude bar whose width is
+   proportional to log10 of the value.
+--------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light;
+
+  /* Ground */
+  --paper: #fbfcfd;
+  --paper-sunk: #f3f5f8;
+  --panel: #ffffff;
+  --rule: #dfe4ea;
+  --rule-strong: #c3ccd6;
+
+  /* Ink */
+  --ink: #16202e;
+  --ink-soft: #46556a;
+  --ink-faint: #76849a;
+
+  /* Solver identity, matching the paper's figures */
+  --dpll: #2b5ce0;
+  --dpll-wash: rgba(43, 92, 224, 0.09);
+  --cdcl: #c2410c;
+  --cdcl-wash: rgba(194, 65, 12, 0.09);
+
+  /* Reserved verdict colours */
+  --sat: #1f7a4c;
+  --sat-wash: rgba(31, 122, 76, 0.1);
+  --unsat: #b4332b;
+  --unsat-wash: rgba(180, 51, 43, 0.1);
+  --open: #9a6610;
+  --open-wash: rgba(154, 102, 16, 0.12);
+
+  /* Back-compat aliases for rules that still reference the older names. */
+  --bg: var(--paper);
+  --surface: var(--panel);
+  --surface-soft: var(--paper-sunk);
+  --line: var(--rule);
+  --line-strong: var(--rule-strong);
+  --text: var(--ink);
+  --muted: var(--ink-faint);
+  --primary: var(--dpll);
+  --primary-strong: #1f47bb;
+  --primary-soft: var(--dpll-wash);
+  --accent: var(--cdcl);
+  --accent-soft: var(--cdcl-wash);
+  --danger: var(--unsat);
+  --danger-soft: var(--unsat-wash);
+  --success: var(--sat);
+  --success-soft: var(--sat-wash);
+  --warning: var(--open);
+  --warning-soft: var(--open-wash);
+
+  /* Structure. Small radii only where a control needs one; no soft shadows. */
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --shadow: none;
+  --shadow-soft: none;
+
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+
+  --shell-width: min(1200px, calc(100vw - 48px));
+  --transition: 120ms ease;
+
+  /* 8px grid */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+  background: var(--paper);
+}
+
+body,
+#root {
+  min-height: 100vh;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Every numeral in the interface is tabular, so counts in a column can be
+   compared by eye without reading the digits. */
+.num,
+.data-table td,
+.data-table th,
+.metric-card__value,
+code,
+pre,
+kbd {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'zero' 1;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--mono);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  margin: 0;
+  text-wrap: balance;
+}
+
+h1 { font-size: clamp(1.9rem, 4.2vw, 3rem); }
+h2 { font-size: 1.1rem; }
+h3 { font-size: 0.95rem; }
+
+p {
+  margin: 0;
+  max-width: 68ch;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--dpll);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
