@@ -33,7 +33,7 @@ if [ ! -x "$CURRENT" ]; then
   exit 1
 fi
 
-WORK="$(mktemp -d -t sat_equiv)"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/sat_equiv.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 echo "extracting reference revision $REF ..."

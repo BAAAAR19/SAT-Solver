@@ -24,7 +24,7 @@ SOLVER_SRC=(
 # Pick the first compiler that can actually compile something.
 pick_compiler() {
   local probe candidate
-  probe="$(mktemp -t satprobe).cpp"
+  probe="$(mktemp "${TMPDIR:-/tmp}/satprobe.XXXXXX").cpp"
   printf 'int main(){return 0;}\n' > "$probe"
 
   for candidate in "${CXX:-}" /opt/homebrew/bin/g++-14 /opt/homebrew/bin/g++-13 \
