@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  solver:
+    name: Solver — build, test, verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build solver and test runner
+        run: bash product/scripts/build.sh
+
+      - name: Unit tests
+        run: ./product/bin/test_runner
+
+      # The three properties the experimental results depend on. Each failure
+      # mode here is silent in ordinary use, which is why they are asserted.
+      - name: Every reported model is verified
+        run: |
+          set -e
+          for f in product/benchmarks/satlib/uf20-91/*.cnf \
+                   product/benchmarks/satlib/flat50-115/*.cnf; do
+            out=$(./product/bin/sat_solver --cdcl --quiet --no-model --timeout 30 "$f")
+            grep -q "status=SAT" <<< "$out" || { echo "expected SAT: $f"; exit 1; }
+            grep -q "model_verified=yes" <<< "$out" || { echo "unverified: $f"; exit 1; }
+          done
+          echo "all models verified"
+
+      - name: A timeout is reported as TIMEOUT, never as UNSAT
+        run: |
+          set -e
+          out=$(./product/bin/sat_solver --dpll --quiet --no-model --timeout 0.05 \
+                product/benchmarks/dimacs/pigeon-hole/hole9.cnf)
+          grep -q "status=TIMEOUT" <<< "$out" || { echo "got: $out"; exit 1; }
+          out=$(./product/bin/sat_solver --cdcl --quiet --no-model --max-conflicts 20 \
+                product/benchmarks/dimacs/pigeon-hole/hole9.cnf)
+          grep -q "status=CONFLICT_LIMIT" <<< "$out" || { echo "got: $out"; exit 1; }
+
+      - name: The two solvers agree on every verdict they reach
+        run: |
+          set -e
+          for f in product/tests/cnf/*.cnf \
+                   product/benchmarks/crafted/ordering/ordering0*.cnf \
+                   product/benchmarks/crafted/tseitin/tseitin2*.cnf \
+                   product/benchmarks/crafted/chessboard/chess0*.cnf; do
+            a=$(./product/bin/sat_solver --dpll --quiet --no-model --timeout 60 "$f" \
+                | sed -n 's/.*status=\([A-Z_]*\).*/\1/p')
+            b=$(./product/bin/sat_solver --cdcl --quiet --no-model --timeout 60 "$f" \
+                | sed -n 's/.*status=\([A-Z_]*\).*/\1/p')
+            [ "$a" = "$b" ] || { echo "disagreement on $f: DPLL=$a CDCL=$b"; exit 1; }
+          done
+          echo "no disagreements"
+
+      - name: Generated families have the satisfiability they claim
+        run: |
+          python3 -m pip install --quiet pandas
+          python3 product/scripts/cross_validate.py --timeout 20 \
+            --families ordering tseitin chessboard
+
+  benchmarks:
+    name: Benchmark file integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # A truncated formula parses as a smaller, weaker formula, which can flip
+      # UNSAT to SAT with nothing looking wrong. One file shipped with the
+      # DIMACS archive does exactly that.
+      - name: Header clause count must match the body
+        run: |
+          python3 - <<'PY'
+          import re, glob, sys
+          bad, files = [], sorted(glob.glob('product/benchmarks/**/*.cnf', recursive=True))
+          for path in files:
+              text = open(path, errors='replace').read()
+              h = re.search(r'^p\s+cnf\s+(\d+)\s+(\d+)', text, re.M)
+              if not h:
+                  bad.append((path, 'no p-cnf header')); continue
+              body = text[h.end():]
+              cut = body.find('\n%')            # SATLIB end-of-input marker
+              if cut != -1:
+                  body = body[:cut]
+              n = sum(1 for t in body.split() if t == '0')
+              if n != int(h.group(2)):
+                  bad.append((path, f'declares {h.group(2)}, contains {n}'))
+          print(f'checked {len(files)} files')
+          for p, why in bad:
+              print(f'  MALFORMED {p}: {why}')
+          sys.exit(1 if bad else 0)
+          PY
+
+  generators:
+    name: Generators are deterministic
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The crafted families are committed. Regenerating them must reproduce
+      # the committed bytes, or the published results are not reproducible.
+      - name: Regenerate and diff against what is committed
+        run: |
+          python3 product/scripts/gen_ordering.py --min 6 --max 16
+          python3 product/scripts/gen_crafted.py all
+          git diff --exit-code -- product/benchmarks/crafted \
+            || { echo "generators are not reproducible"; exit 1; }
+
+  frontend:
+    name: Frontend — typecheck and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: product/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: product/frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npm run build
+      # vite.config.js beside vite.config.ts would be preferred by Vite and
+      # silently override the real config. It has happened once.
+      - name: No stale compiled config beside the TypeScript source
+        run: |
+          test ! -f vite.config.js || { echo "vite.config.js must not exist"; exit 1; }
+          test ! -f vite.config.d.ts || { echo "vite.config.d.ts must not exist"; exit 1; }
