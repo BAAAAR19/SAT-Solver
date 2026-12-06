@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+title: "DPLL and CDCL on one code base"
+message: "If you use this software or its measurements, please cite it."
+type: software
+authors:
+  - family-names: Benamour
+    given-names: Aymen Abderrahim
+    alias: BAAAAR19
+    affiliation: "Royal Holloway, University of London"
+repository-code: "https://github.com/BAAAAR19/SAT-Solver"
+abstract: >-
+  Two complete SAT solvers in C++17, a classical DPLL and a CDCL, built on a
+  shared parser, clause representation, instrumentation and timeout so that
+  measured differences between them are attributable to the inference
+  mechanism rather than to engineering effort. Includes a benchmark harness,
+  generators for crafted families with known proof complexity, and a web
+  interface.
+keywords:
+  - SAT solver
+  - DPLL
+  - CDCL
+  - proof complexity
+  - resolution
+  - boolean satisfiability
+license: MIT
