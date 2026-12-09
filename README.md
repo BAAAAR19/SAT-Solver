@@ -1,4 +1,23 @@
-# DPLL and CDCL, on one code base
+<div align="center">
+
+# SAT-Solver
+
+### Same formula, two proof systems.
+
+**DPLL and CDCL on one C++17 code base.**
+A measured test of what propositional proof complexity predicts about clause learning.
+
+[![CI](https://github.com/BAAAAR19/SAT-Solver/actions/workflows/ci.yml/badge.svg)](https://github.com/BAAAAR19/SAT-Solver/actions/workflows/ci.yml)
+![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
+![TypeScript](https://img.shields.io/badge/web_UI-TypeScript-3178C6?logo=typescript&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-23a67a)
+
+[Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks.md) · [Reproducing](docs/reproducing.md) · [Verification](docs/verification.md) · [Paper](documents/paper/)
+
+</div>
+
+> [!IMPORTANT]
+> Results describe **this** CDCL configuration: no preprocessing, untuned MiniSat-default parameters, and no DRAT proofs. See [Known limitations](#known-limitations).
 
 Two complete SAT solvers in C++17 — a classical **DPLL** and a **CDCL** — built
 on a shared parser, clause representation, instrumentation and timeout, so that
@@ -33,6 +52,20 @@ shorter refutation than tree-like resolution.
 | [What this measures](#what-this-measures) | The three regimes, and the finding |
 | [Documentation](docs/) | Architecture, benchmarks, reproducing the paper |
 | [The paper](documents/paper/) | Preprint source; every number generated from the data |
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[DIMACS CNF] --> B[Shared parser and clause representation]
+    B --> C[DPLL: tree-like resolution]
+    B --> D[CDCL: general resolution]
+    C --> E[Shared instrumentation and timeout]
+    D --> E
+    E --> F[Status, search counts, verified model]
+```
 
 ---
 
